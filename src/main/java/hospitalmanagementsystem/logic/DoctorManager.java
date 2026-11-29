@@ -1,75 +1,74 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
+
 package hospitalmanagementsystem.logic;
 
+import hospitalmanagementsystem.database.DataBaseConnection;
 import hospitalmanagementsystem.model.Doctor;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.sql.*;
 import javax.swing.JOptionPane;
 
 public class DoctorManager {
-            
+
     private static DoctorManager instance;
     private ArrayList<Doctor> doctorList = new ArrayList<>();
 
-    private DoctorManager(){
+    private DoctorManager() {
         loadDoc();
     }
-    
+
     public static synchronized DoctorManager getInstance() {
         if (instance == null) {
             instance = new DoctorManager();
         }
         return instance;
     }
-    
-    private void loadDoc(){
-        Connection conn = null;
-            try{
-                Class.forName("com.mysql.jdbc.Driver");
-                conn = DriverManager.getConnection("jdbc:mysql://localhost:3306/doctor_accs?zeroDateTimeBehavior=CONVERT_TO_NULL","root","");
-            }catch(Exception e) {
-                JOptionPane.showMessageDialog(null,"Server not found.");
-                e.printStackTrace();
-            }
-            try {
-                Statement st = conn.createStatement();
-                ResultSet rs = st.executeQuery("SELECT * FROM accounts");
 
-                while (rs.next()){
-                    Doctor d = new Doctor(
-                        rs.getInt("id"),
-                        rs.getString("NAME"),
-                        rs.getString("SPEC"),
-                        rs.getString("USERNAME"),
-                        rs.getString("PASSWORD")
-                    );
-                    doctorList.add(d);
-                }
-                rs.close();
-                st.close();
-            } catch (SQLException e) {
-                e.printStackTrace();
+    // Load doctors from doctor_accs.accounts
+    private void loadDoc() {
+        doctorList.clear();
+
+        String sql = "SELECT * FROM accounts";
+
+        try (Connection conn = DataBaseConnection.getConnection();
+             Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(sql)) {
+
+            while (rs.next()) {
+                doctorList.add(new Doctor(
+                    rs.getInt("id"),
+                    rs.getString("NAME"),
+                    rs.getString("SPEC"),
+                    rs.getString("USERNAME"),
+                    rs.getString("PASSWORD")
+                ));
             }
+
+            System.out.println("Doctors loaded: " + doctorList.size());
+
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(
+                null,
+                "Failed to load doctors: " + e.getMessage()
+            );
+            e.printStackTrace();
         }
+    }
+
     public ArrayList<Doctor> getDoc() {
         return doctorList;
     }
-    
 
-    // Add a new doctor 
+    // Add a new doctor
     public void addDoctor(Doctor doctor) {
         if (doctor != null) {
             doctorList.add(doctor);
-            System.out.println("Doctor Registered Successfully: " + doctor);
+            System.out.println("Doctor registered: " + doctor);
         }
     }
 
-    // Checks the username and password against the registered doctors;
-    // returns the matching doctor, or null if the login is wrong
+    // Doctor login
     public Doctor login(String USERNAME, String PASSWORD) {
         for (Doctor doc : doctorList) {
             if (doc.checkLogin(USERNAME, PASSWORD)) {
@@ -79,7 +78,7 @@ public class DoctorManager {
         return null;
     }
 
-    // Search for a doctor by their ID
+    // Search doctor by ID
     public Doctor searchDoctor(int id) {
         for (Doctor doc : doctorList) {
             if (doc.getId() == id) {
@@ -89,56 +88,70 @@ public class DoctorManager {
         return null;
     }
 
-    // Assign a patient ID to a specific doctor
+    // Assign patient to doctor
     public boolean assignPatientToDoctor(int doctorId, int patientId) {
         Doctor doctor = searchDoctor(doctorId);
+
         if (doctor != null) {
             doctor.assignPatient(patientId);
-            System.out.println("Patient ID " + patientId + " successfully assigned to " + doctor);
+            System.out.println(
+                "Patient ID " + patientId +
+                " assigned to " + doctor
+            );
             return true;
         }
-        System.out.println("Doctor with ID " + doctorId + " not found.");
+
+        System.out.println("Doctor ID " + doctorId + " not found.");
         return false;
     }
 
-    // Find doctors by specialty (e.g., "Cardiology", "Neurology")
+    // Search doctors by specialty
     public List<Doctor> getDoctorsBySpecialty(String specialty) {
         List<Doctor> matchedDoctors = new ArrayList<>();
+
         for (Doctor doc : doctorList) {
-            if (doc.getSpecialty().equalsIgnoreCase(specialty)) {
+            if (doc.getSpecialty() != null &&
+                doc.getSpecialty().equalsIgnoreCase(specialty)) {
                 matchedDoctors.add(doc);
             }
         }
+
         return matchedDoctors;
     }
 
-    // Remove a doctor by ID
+    // Remove doctor from memory
     public boolean removeDoctor(int id) {
         Doctor doctor = searchDoctor(id);
+
         if (doctor != null) {
             doctorList.remove(doctor);
-            System.out.println("Doctor with ID " + id + " has been removed from the system.");
             return true;
         }
-        System.out.println("Doctor ID " + id + " not found.");
+
         return false;
     }
 
-    // Return the full list of doctors
+    // Return all doctors
     public List<Doctor> getAllDoctors() {
         return doctorList;
     }
 
-    // Display all registered doctors
+    // Display all doctors
     public void displayAllDoctors() {
         if (doctorList.isEmpty()) {
-            System.out.println("No doctors currently registered in the system.");
+            System.out.println("No doctors registered.");
             return;
         }
-        
+
         System.out.println("--- Hospital Doctor Directory ---");
+
         for (Doctor doc : doctorList) {
-            System.out.println("ID: " + doc.getId() + " | " + doc + " | Patients Assigned: " + doc.getAssignedPatientIds().size());
+            System.out.println(
+                "ID: " + doc.getId() +
+                " | " + doc +
+                " | Patients Assigned: " +
+                doc.getAssignedPatientIds().size()
+            );
         }
     }
 }
