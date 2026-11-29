@@ -129,7 +129,7 @@ public class HospitalSysApp extends JFrame implements ActionListener{
             doc.setVisible(true);
         }
         else if (e.getSource() == gtappt) {
-            hospitalmanagementsystem.GUI.Appointmenttab appt = new hospitalmanagementsystem.GUI.Appointmenttab();
+            hospitalmanagementsystem.GUI.Appointmenthomepage appt = new hospitalmanagementsystem.GUI.Appointmenthomepage();
             this.setVisible(false);
             appt.setVisible(true);
         }

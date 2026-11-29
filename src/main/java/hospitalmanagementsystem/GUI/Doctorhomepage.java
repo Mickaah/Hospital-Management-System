@@ -103,7 +103,7 @@ public class Doctorhomepage extends JFrame implements ActionListener {
         // Replaces the placeholder texts with the logged-in doctor's name, specialty and ID
         if (doctor != null) {
             docname.setText("Dr. " + doctor.getName());
-            docspec.setText(doctor.getSpecialty());
+            docspec.setText(doctor.getSpecialty() + " Department");
             DocID.setText("ID number: " + doctor.getId());
         }
         
