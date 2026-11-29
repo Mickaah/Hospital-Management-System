@@ -1,4 +1,3 @@
-
 package hospitalmanagementsystem.model;
 
 import java.util.ArrayList;
@@ -48,6 +47,27 @@ public class Doctor {
 
     public String getUsername() {
         return USERNAME;
+    }
+
+    // Changes doctor information (needed for the "update doctor" feature)
+    public void setId(int id) {
+        this.id = id;
+    }
+
+    public void setName(String name) {
+        this.NAME = name;
+    }
+
+    public void setSpecialty(String specialty) {
+        this.SPEC = specialty;
+    }
+
+    public void setUsername(String username) {
+        this.USERNAME = username;
+    }
+
+    public void setPassword(String password) {
+        this.PASSWORD = password;
     }
 
     // Checks the doctor's login credentials

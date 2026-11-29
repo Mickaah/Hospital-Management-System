@@ -1,4 +1,3 @@
-
 package hospitalmanagementsystem.dsa;
 
 import hospitalmanagementsystem.database.AppointmentDAO;
@@ -7,7 +6,6 @@ import hospitalmanagementsystem.database.PatientDAO;
 import hospitalmanagementsystem.model.Appointments;
 import hospitalmanagementsystem.model.Doctor;
 import hospitalmanagementsystem.model.Patient;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.PriorityQueue;
@@ -16,236 +14,112 @@ public class SystemDataStructures {
 
     private static SystemDataStructures instance;
 
-    private PriorityQueue<Appointments> appointments;
-    private List<Appointments> history;
+    private final AppointmentPriorityQueue appointments = new AppointmentPriorityQueue(); // custom heap
+    private final List<Appointments> history = new ArrayList<>();
+    private final PatientBST patientBST = new PatientBST();               // patients sorted by ID
+    private final PatientHashTable patientHash = new PatientHashTable();  // quick patient verification
+    private final PatientDAO patientDAO = new PatientDAO();
+    private final AppointmentDAO appointmentDAO = new AppointmentDAO();
 
-    private PatientBST patientBST;
-
-    private PatientDAO patientDAO;
-    private AppointmentDAO appointmentDAO;
-
-    // Initializes the system components
-    public SystemDataStructures() {
-
-        appointments = new PriorityQueue<>();
-        history = new ArrayList<>();
-
-        patientBST = new PatientBST();
-
-        patientDAO = new PatientDAO();
-        appointmentDAO = new AppointmentDAO();
-    }
-
-    // Returns the shared system instance
+    // Returns the shared instance (loads saved data the first time)
     public static synchronized SystemDataStructures getInstance() {
-
         if (instance == null) {
-
             instance = new SystemDataStructures();
             instance.loadFromDatabase();
         }
-
         return instance;
     }
 
-    // Loads saved database records into the DSA structures
     private void loadFromDatabase() {
-
         if (!DataBaseConnection.initialize()) {
             System.err.println("Cannot load system data.");
             return;
         }
-
-        // Loads patients into the BST
         for (Patient p : patientDAO.getAll()) {
-            patientBST.insert(p);
+            if (patientBST.insert(p)) patientHash.put(p.getId(), p);
         }
-
-        // Loads appointments into the queue and history
         for (Appointments a : appointmentDAO.getAll()) {
-
-            appointments.offer(a);
+            appointments.addAppointment(a);
             history.add(a);
-
-            // Links appointments to their patients
-            try {
-
-                int patientId = Integer.parseInt(a.getPatientId());
-
-                Patient p = patientBST.search(patientId);
-
-                if (p != null) {
-                    p.getAppointments().add(a);
-                }
-
-            } catch (NumberFormatException e) {
-
-                System.err.println(
-                        "Invalid patient ID for appointment: "
-                        + a.getAppointmentId()
-                );
-            }
+            Patient p = patientOf(a);
+            if (p != null) p.getAppointments().add(a);
         }
     }
 
-    // Checks whether a patient exists
-    public boolean verifyPatientExists(int patientId) {
-
-        return patientBST.contains(patientId);
+    // Finds the registered patient of an appointment (hash lookup), or null
+    private Patient patientOf(Appointments a) {
+        try {
+            return patientHash.get(Integer.parseInt(a.getPatientId()));
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
-    // Finds a patient using their ID
-    public Patient findPatient(int patientId) {
-
-        return patientBST.search(patientId);
+    // Quick verification: hash lookup, O(1) average
+    public boolean verifyPatientExists(int id) {
+        return patientHash.containsKey(id);
     }
 
-    // Adds a patient to the system and database
-    public boolean addPatient(Patient patient) {
-
-        if (patient == null || patientBST.contains(patient.getId())) {
-            return false;
-        }
-
-        // Save to database first
-        if (!patientDAO.insert(patient)) {
-            return false;
-        }
-
-        // Add to BST after successful saving
-        return patientBST.insert(patient);
+    public Patient findPatient(int id) {
+        return patientHash.get(id);
     }
 
-    // Removes a patient from the system
-    public boolean removePatient(int patientId) {
-
-        Patient patient = patientBST.search(patientId);
-
-        if (patient == null) {
-            return false;
-        }
-
-        // Do not remove a patient who still has appointments
-        if (!patient.getAppointments().isEmpty()) {
-            return false;
-        }
-
-        if (!patientDAO.delete(patientId)) {
-            return false;
-        }
-
-        return patientBST.remove(patientId);
+    public boolean addPatient(Patient p) {
+        if (p == null || patientHash.containsKey(p.getId()) || !patientDAO.insert(p)) return false;
+        patientBST.insert(p);
+        return patientHash.put(p.getId(), p);
     }
 
-    // Adds an appointment to the system
+    // A patient who still has appointments cannot be removed
+    public boolean removePatient(int id) {
+        Patient p = patientHash.get(id);
+        if (p == null || !p.getAppointments().isEmpty() || !patientDAO.delete(id)) return false;
+        patientHash.remove(id);
+        return patientBST.remove(id);
+    }
+
     public boolean addAppointment(Appointments a, Patient p, Doctor d) {
-
-        if (a == null) {
-            return false;
-        }
-
-        // Find the actual registered patient
-        Patient registeredPatient = null;
-
-        try {
-
-            int patientId = Integer.parseInt(a.getPatientId());
-
-            registeredPatient = patientBST.search(patientId);
-
-        } catch (NumberFormatException e) {
-
-            return false;
-        }
-
-        if (registeredPatient == null) {
-            return false;
-        }
-
-        // Save the appointment first
-        if (!appointmentDAO.insert(a)) {
-            return false;
-        }
-
-        // Add appointment to the priority queue
-        appointments.offer(a);
-
-        // Add appointment to appointment history
+        Patient registered = (a == null) ? null : patientOf(a);
+        if (registered == null || !appointmentDAO.insert(a)) return false;
+        appointments.addAppointment(a);
         history.add(a);
-
-        // Connect appointment to patient
-        registeredPatient.getAppointments().add(a);
-
-        // Assign patient to doctor
-        if (d != null) {
-
-            d.assignPatient(registeredPatient.getId());
-        }
-
+        registered.getAppointments().add(a);
+        if (d != null) d.assignPatient(registered.getId());
         return true;
     }
 
-    // Removes an appointment from the system
     public boolean removeAppointment(Appointments a) {
-
-        if (a == null) {
-            return false;
-        }
-
-        // Delete from database first
-        if (a.getAppointmentId() > 0) {
-
-            if (!appointmentDAO.delete(a.getAppointmentId())) {
-                return false;
-            }
-        }
-
-        // Remove from the priority queue
-        appointments.remove(a);
-
-        // Remove from appointment history
+        if (a == null || (a.getAppointmentId() > 0 && !appointmentDAO.delete(a.getAppointmentId()))) return false;
+        appointments.removeAppointment(a);
         history.remove(a);
-
-        // Remove appointment from the patient
-        try {
-
-            int patientId = Integer.parseInt(a.getPatientId());
-
-            Patient p = patientBST.search(patientId);
-
-            if (p != null) {
-                p.getAppointments().remove(a);
-            }
-
-        } catch (NumberFormatException e) {
-
-            System.err.println("Invalid patient ID.");
-        }
-
+        Patient p = patientOf(a);
+        if (p != null) p.getAppointments().remove(a);
         return true;
     }
 
-    // Processes the next highest-priority appointment
     public Appointments processNextAppointment() {
-
-        return appointments.poll();
+        return appointments.processNextAppointment();
     }
 
-    // Gets all appointment records
     public List<Appointments> getAppointmentHistory() {
-
         return new ArrayList<>(history);
     }
 
-    // Gets the appointment priority queue
-    public PriorityQueue<Appointments> getAppointmentPriorityQueue() {
-
-        return new PriorityQueue<>(appointments);
+    public List<Appointments> getAppointmentsInPriorityOrder() {
+        return appointments.getAllAppointments();
     }
 
-    // Gets all registered patients
-    public PatientBST getPatientBST() {
+    // Kept for existing callers: java.util copy of the queue
+    public PriorityQueue<Appointments> getAppointmentPriorityQueue() {
+        return new PriorityQueue<>(appointments.getAllAppointments());
+    }
 
+    // All patients sorted by ID (in-order traversal of the BST)
+    public List<Patient> getAllPatientsSorted() {
+        return patientBST.inOrder();
+    }
+
+    public PatientBST getPatientBST() {
         return patientBST;
     }
 }

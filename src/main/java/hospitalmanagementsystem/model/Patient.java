@@ -1,4 +1,3 @@
-
 package hospitalmanagementsystem.model;
 
 import java.util.ArrayList;
@@ -66,6 +65,13 @@ public class Patient {
         return appointments;
     }
 
+    // Links an appointment to this patient (used for visit reports)
+    public void addAppointment(Appointments appointment) {
+        if (appointment != null && !appointments.contains(appointment)) {
+            appointments.add(appointment);
+        }
+    }
+
     // Changes patient information
     public void setId(int id) {
         this.id = id;
@@ -89,5 +95,10 @@ public class Patient {
 
     public void setStatus(String newStatus) {
         this.status = newStatus;
+    }
+
+    @Override
+    public String toString() {
+        return id + " - " + name;
     }
 }

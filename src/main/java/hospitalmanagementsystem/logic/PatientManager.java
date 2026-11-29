@@ -6,23 +6,39 @@ package hospitalmanagementsystem.logic;
 
 import hospitalmanagementsystem.dsa.PatientBST;
 import hospitalmanagementsystem.model.Patient;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 
 public class PatientManager {
-    
+
     private PatientBST patientBST;
+
+    // HashSet of every patient ID in the BST, for O(1) duplicate checks
+    private Set<Integer> patientIds;
 
     public PatientManager() {
         this.patientBST = new PatientBST();
+        this.patientIds = new HashSet<>();
     }
 
-    // Add a patient
-    public void addPatient(Patient patient) {
-        if (patient != null) {
-            patientBST.insert(patient);
-            System.out.println("Patient added successfully by the Patient Manager.");
+    // Add a patient; returns false if the patient is null or the ID already exists
+    public boolean addPatient(Patient patient) {
+        if (patient == null) {
+            System.out.println("Invalid patient, not added.");
+            return false;
         }
+        if (!patientIds.add(patient.getId())) {
+            System.out.println("Patient with ID " + patient.getId() + " already exists, not added.");
+            return false;
+        }
+        patientBST.insert(patient);
+        System.out.println("Patient added successfully by the Patient Manager.");
+        return true;
+    }
+
+    // Quick check whether a patient ID exists (O(1) with the HashSet)
+    public boolean patientExists(int id) {
+        return patientIds.contains(id);
     }
 
     // Search for a patient by their ID
@@ -32,8 +48,7 @@ public class PatientManager {
 
     // Remove a patient by ID
     public void removePatient(int id) {
-        Patient found = patientBST.search(id);
-        if (found != null) {
+        if (patientIds.remove(id)) {
             patientBST.remove(id);
             System.out.println("Patient with ID " + id + " has been discharged/removed.");
         } else {

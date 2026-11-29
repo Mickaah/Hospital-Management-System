@@ -1,7 +1,8 @@
-
 package hospitalmanagementsystem.dsa;
 
 import hospitalmanagementsystem.model.Patient;
+import java.util.ArrayList;
+import java.util.List;
 
 public class PatientBST {
 
@@ -114,5 +115,33 @@ public class PatientBST {
     // Checks whether the BST contains a patient
     public boolean contains(int id) {
         return search(id) != null;
+    }
+
+    // Returns all patients sorted by ID (in-order traversal); used for patient lists and reports
+    public List<Patient> inOrder() {
+        List<Patient> result = new ArrayList<>();
+        inOrder(root, result);
+        return result;
+    }
+
+    private void inOrder(Node n, List<Patient> result) {
+        if (n == null) {
+            return;
+        }
+        inOrder(n.left, result);
+        result.add(n.patient);
+        inOrder(n.right, result);
+    }
+
+    // Returns the number of patients in the tree
+    public int size() {
+        return size(root);
+    }
+
+    private int size(Node n) {
+        if (n == null) {
+            return 0;
+        }
+        return 1 + size(n.left) + size(n.right);
     }
 }
