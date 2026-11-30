@@ -11,16 +11,17 @@ public class Appointments implements Comparable<Appointments> {
     private String patientName;
     private int patientAge;
     private String patientGender;
-    private int doctorId;   //links the appointment to the doctors ID (accounts id)
+    private int doctorId;                 // NEW: links the appointment to the doctor's ID (accounts.id)
     private String doctorName;
     private String specialty;
     private String medicalHistory;
     private String concern;
     private String appointmentDate;
     private String urgencyLevel;
-    private String status;  // WAITING or DONE
+    private String status;                // NEW: WAITING or DONE
+    private String treatment;             // NEW: the doctor's treatment / diagnosis notes
 
-    // Creates a new appointment
+    // Creates a new appointment (original constructor, still works; doctorId defaults to 0)
     public Appointments(String patientName, int patientAge,
             String patientGender, String patientId,
             String doctorName, String specialty,
@@ -156,6 +157,14 @@ public class Appointments implements Comparable<Appointments> {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getTreatment() {
+        return treatment;
+    }
+
+    public void setTreatment(String treatment) {
+        this.treatment = treatment;
     }
 
     // Extracts the urgency number from values such as "4 - Critical"

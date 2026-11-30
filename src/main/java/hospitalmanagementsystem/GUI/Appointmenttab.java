@@ -6,11 +6,7 @@ import hospitalmanagementsystem.logic.AppointmentManager;
 import hospitalmanagementsystem.model.Appointments;
 import java.awt.Color;
 import java.awt.Font;
-import java.awt.GradientPaint;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.Image;
-import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.List;
@@ -43,28 +39,7 @@ public class Appointmenttab extends JFrame implements ActionListener {
         setTitle("HOSPITAL MANAGEMENT APP - APPOINTMENTS");
         setSize(875, 520);
         setLayout(null);
-        
-        backgroundPanel = new JPanel() {
-        @Override
-        protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Graphics2D g2d = (Graphics2D) g.create();
-        g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-
-        Color startColor = new Color(153, 197, 144); // Soft sage green
-        Color endColor = new Color(218, 238, 214);   // Lighter mint tint
-
-        // Top-to-bottom gradient; use getWidth(), 0f for left-to-right
-        GradientPaint gradient = new GradientPaint(
-            0f, 0f, startColor,
-            0f, getHeight(), endColor
-        );
-
-        g2d.setPaint(gradient);
-        g2d.fillRect(0, 0, getWidth(), getHeight());
-        g2d.dispose();
-        }
-    };
+        backgroundPanel = new JPanel();
         backgroundPanel.setLayout(null);
         backgroundPanel.setBackground(new Color(153, 197, 144));
         setContentPane(backgroundPanel);
@@ -109,7 +84,7 @@ public class Appointmenttab extends JFrame implements ActionListener {
         model.addColumn("Age");
         model.addColumn("Gender");
         model.addColumn("Doctor");
-        model.addColumn("Specialty"); // shows the doctor's specialty for each appointment (Currently 4 docs only)
+        model.addColumn("Specialty"); // shows the doctor's specialty for each appointment
         model.addColumn("Date");
         model.addColumn("Urgency");
         model.addColumn("Concern");
@@ -142,11 +117,9 @@ public class Appointmenttab extends JFrame implements ActionListener {
         btnRefresh.addActionListener(this);
         btnBack.addActionListener(this);
 
-        // Populate table from Priority Queue on launch
+        
         refreshTableData();
     }
-
-    // Builds one table row for an appointment, in the same order as the table columns (specialty is filled in from the doctor name when empty)
     private Object[] buildRow(Appointments appt) {
         return new Object[]{
             appt.getAppointmentId(),
@@ -162,12 +135,12 @@ public class Appointmenttab extends JFrame implements ActionListener {
     }
 
     public void refreshTableData() {
-        // Pulls appointments saved in MySQL into the queue first, so rows booked in earlier runs show up too
+        
         AppointmentManager.getInstance().loadFromDatabase();
 
-        model.setRowCount(0); // Clear current table rows
+        model.setRowCount(0); 
 
-        // The list comes back sorted by urgency number (highest first), then by appointment ID
+        
         List<Appointments> appointments = AppointmentManager.getInstance().getPriorityQueueAppointments();
 
         for (Appointments appt : appointments) {
@@ -215,21 +188,33 @@ public class Appointmenttab extends JFrame implements ActionListener {
             }
         }
         else if (e.getSource() == btnProcessNext) {
-            Appointments nextPatient = AppointmentManager.getInstance().processNextAppointment();
+            AppointmentManager mgr = AppointmentManager.getInstance();
+            Appointments next = mgr.peekNextUrgentAppointment();
 
-            if (nextPatient != null) {
-                AppointmentDAO dao = new AppointmentDAO();
-                dao.delete(nextPatient.getAppointmentId());
-
-                refreshTableData();
-                JOptionPane.showMessageDialog(this, 
-                    "Processing next patient:\nName: " + nextPatient.getPatientName() + 
-                    "\nUrgency: " + nextPatient.getUrgencyLevel() + 
-                    "\nDoctor: " + nextPatient.getDoctorName(), 
-                    "Next Patient Called", 
-                    JOptionPane.INFORMATION_MESSAGE);
-            } else {
+            if (next == null) {
                 JOptionPane.showMessageDialog(this, "No patients in queue.");
+                return;
+            }
+
+            // Ask for the treatment first; Cancel keeps the patient in the queue
+            String treatment = JOptionPane.showInputDialog(this,
+                "Next patient: " + next.getPatientName()
+                + "\nUrgency: " + next.getUrgencyLevel()
+                + "\nDoctor: " + next.getDoctorName()
+                + "\n\nTreatment / diagnosis notes:",
+                "Process Next Patient",
+                JOptionPane.QUESTION_MESSAGE);
+
+            if (treatment == null) {
+                return;
+            }
+
+            // Saves the treatment and marks the visit DONE in MySQL (the row is kept as history)
+            if (mgr.completeAppointment(next.getAppointmentId(), treatment)) {
+                refreshTableData();
+                JOptionPane.showMessageDialog(this, "Visit completed and saved to the patient's history.");
+            } else {
+                JOptionPane.showMessageDialog(this, "Could not save the treatment to the database.");
             }
         }
     }
