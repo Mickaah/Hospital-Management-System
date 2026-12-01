@@ -4,6 +4,10 @@ import hospitalmanagementsystem.logic.DoctorManager;
 import hospitalmanagementsystem.model.Doctor;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.util.ArrayList;
@@ -29,7 +33,27 @@ public class DoctorAdminTab extends JFrame implements ActionListener {
         }
     };
     private final JTable tab = new JTable(model);
-    private final JPanel panel = new JPanel(null);
+    private final JPanel panel = new JPanel(null) { 
+        @Override
+        protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        Graphics2D g2d = (Graphics2D) g.create();
+        g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+
+        Color startColor = new Color(153, 197, 144); 
+        Color endColor = new Color(218, 238, 214);  
+
+        // Top-to-bottom gradient; use getWidth(), 0f for left-to-right
+        GradientPaint gradient = new GradientPaint(
+            0f, 0f, startColor,
+            0f, getHeight(), endColor
+        );
+
+        g2d.setPaint(gradient);
+        g2d.fillRect(0, 0, getWidth(), getHeight());
+        g2d.dispose();
+        }
+    };  
     private final DoctorManager mgr = DoctorManager.getInstance();
     private final List<Doctor> shown = new ArrayList<>();   // same order as the table rows
 

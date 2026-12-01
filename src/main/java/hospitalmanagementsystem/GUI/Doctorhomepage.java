@@ -79,6 +79,7 @@ public class Doctorhomepage extends JFrame implements ActionListener {
         backgroundPanel.setLayout(null);
         backgroundPanel.setBackground(new Color(153, 197, 144));
         setContentPane(backgroundPanel);
+        
         image = new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png");
         Image scaledImage = image.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
         setIconImage(scaledImage);
