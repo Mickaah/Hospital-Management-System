@@ -3,7 +3,9 @@ package hospitalmanagementsystem.GUI;
 import hospitalmanagementsystem.database.AppointmentDAO;
 import hospitalmanagementsystem.dsa.SystemDataStructures;
 import hospitalmanagementsystem.logic.AppointmentManager;
+import hospitalmanagementsystem.logic.ReportManager;
 import hospitalmanagementsystem.model.Appointments;
+import hospitalmanagementsystem.model.Patient;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Image;
@@ -21,7 +23,7 @@ import javax.swing.table.DefaultTableModel;
 public class Appointmenttab extends JFrame implements ActionListener {
     private JLabel txtTitle, searchLabel;
     private JTextField searchField;
-    private JButton btnSearch, btnProcessNext, btnRefresh, btnBack;
+    private JButton btnSearch, btnProcessNext, btnRefresh, btnBack, btnReports;
     private DefaultTableModel model;
     private JTable table;
     private JPanel backgroundPanel;
@@ -30,13 +32,13 @@ public class Appointmenttab extends JFrame implements ActionListener {
     private SystemDataStructures systemDataStructures;
 
     public Appointmenttab() {
-        this(new SystemDataStructures());
+        this(SystemDataStructures.getInstance());   // CHANGED: the shared instance, not a new empty one
     }
 
     public Appointmenttab(SystemDataStructures sharedDataStructures) {
-        this.systemDataStructures = (sharedDataStructures != null) ? sharedDataStructures : new SystemDataStructures();
+        this.systemDataStructures = (sharedDataStructures != null) ? sharedDataStructures : SystemDataStructures.getInstance();
 
-        setTitle("HOSPITAL MANAGEMENT APP - APPOINTMENTS");
+        setTitle("De Senta Ambroccio Hospital App - APPOINTMENTS");
         setSize(875, 520);
         setLayout(null);
         backgroundPanel = new JPanel();
@@ -80,6 +82,7 @@ public class Appointmenttab extends JFrame implements ActionListener {
             }
         };
         model.addColumn("Appt ID");
+        model.addColumn("Patient ID");   // NEW: needed to look up a patient report
         model.addColumn("Patient Name");
         model.addColumn("Age");
         model.addColumn("Gender");
@@ -100,6 +103,11 @@ public class Appointmenttab extends JFrame implements ActionListener {
         add(scrollPane);
 
         // --- ACTION BUTTONS ---
+        // NEW: opens the patient visit / treatment reports
+        btnReports = new JButton("View Reports");
+        btnReports.setBounds(20, 420, 170, 35);
+        add(btnReports);
+
         btnProcessNext = new JButton("Process Next Patient");
         btnProcessNext.setBounds(370, 420, 170, 35);
         add(btnProcessNext);
@@ -116,6 +124,7 @@ public class Appointmenttab extends JFrame implements ActionListener {
         btnProcessNext.addActionListener(this);
         btnRefresh.addActionListener(this);
         btnBack.addActionListener(this);
+        btnReports.addActionListener(this);
 
         
         refreshTableData();
@@ -123,6 +132,7 @@ public class Appointmenttab extends JFrame implements ActionListener {
     private Object[] buildRow(Appointments appt) {
         return new Object[]{
             appt.getAppointmentId(),
+            appt.getPatientId(),
             appt.getPatientName(),
             appt.getPatientAge(),
             appt.getPatientGender(),
@@ -148,6 +158,54 @@ public class Appointmenttab extends JFrame implements ActionListener {
         }
     }
 
+    // NEW: shows the patient visit/treatment report or the hospital summary in a scrollable window
+    private void showReports() {
+        ReportManager reports = new ReportManager();
+
+        String[] options = {"Patient report", "Hospital summary", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(this, "Which report do you want?", "Reports",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, options, options[0]);
+
+        String text;
+        if (choice == 0) {
+            String input = JOptionPane.showInputDialog(this, "Enter the Patient ID or the patient's name:");
+            if (input == null || input.trim().isEmpty()) {
+                return;
+            }
+            input = input.trim();
+
+            int id;
+            try {
+                id = Integer.parseInt(input);                       // typed an ID
+            } catch (NumberFormatException ex) {                    // typed a name: search the patient list
+                List<Patient> found = systemDataStructures.searchPatientsByName(input);
+                if (found.isEmpty()) {
+                    JOptionPane.showMessageDialog(this, "No registered patient matches \"" + input + "\".");
+                    return;
+                }
+                if (found.size() > 1) {
+                    StringBuilder sb = new StringBuilder("Several patients match. Enter the ID you want:\n");
+                    for (Patient p : found) {
+                        sb.append(p.getId()).append(" - ").append(p.getName()).append('\n');
+                    }
+                    JOptionPane.showMessageDialog(this, sb.toString());
+                    return;
+                }
+                id = found.get(0).getId();
+            }
+            text = reports.patientReport(id);
+        } else if (choice == 1) {
+            text = reports.summaryReport();
+        } else {
+            return;
+        }
+
+        JTextArea area = new JTextArea(text, 22, 55);
+        area.setEditable(false);
+        area.setFont(new Font("Monospaced", Font.PLAIN, 13));
+        JOptionPane.showMessageDialog(this, new JScrollPane(area), "Report", JOptionPane.PLAIN_MESSAGE);
+    }
+
     @Override
     public void actionPerformed(ActionEvent e) {
         if (e.getSource() == btnBack) {
@@ -155,6 +213,9 @@ public class Appointmenttab extends JFrame implements ActionListener {
             this.setVisible(false);
             menu.setVisible(true);
         } 
+        else if (e.getSource() == btnReports) {
+            showReports();
+        }
         else if (e.getSource() == btnRefresh) {
             searchField.setText("");
             refreshTableData();

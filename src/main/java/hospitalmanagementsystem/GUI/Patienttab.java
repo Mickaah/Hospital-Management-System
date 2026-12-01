@@ -29,7 +29,8 @@ public class Patienttab extends JFrame implements ActionListener {
             patageF = new JTextField(), apptschedF = new JTextField();
     private final JTextArea patillnessF = new JTextArea(), medhistF = new JTextArea();
     private final JButton btnBack = new JButton("Back"), btnAdd = new JButton("Add"),
-            btnRemove = new JButton("Remove"), btnVerify = new JButton("Verify");
+            btnRemove = new JButton("Remove"), btnVerify = new JButton("Verify"),
+            btnUpdate = new JButton("Update Patient"), btnSearch = new JButton("Find by Name");
     private final DefaultTableModel patres = new DefaultTableModel() {
         @Override
         public boolean isCellEditable(int row, int column) {
@@ -71,7 +72,8 @@ public class Patienttab extends JFrame implements ActionListener {
         label("See Doctor:", 400, 40, 135);         put(avaibdocs, 540, 55, 270, 20);
         label("Urgency Level:", 400, 75, 135);      put(urgencyBox, 540, 90, 270, 20);
         label("Appointment Date:", 400, 110, 135);  put(apptschedF, 540, 125, 270, 20);
-        apptschedF.setToolTipText("Format: YYYY-MM-DD (e.g. 2026-11-20)");
+        apptschedF.setToolTipText("Format: YYYY-MM-DD (e.g. 2026-12-20)");
+        patnameF.setToolTipText("Type part of a name and click Find by Name to search registered patients.");
 
         label("Previous Medical History:", 10, 155, 220);
         put(new JScrollPane(medhistF), 10, 195, 380, 60);
@@ -80,7 +82,7 @@ public class Patienttab extends JFrame implements ActionListener {
         medhistF.setFont(FONT);
         patillnessF.setFont(FONT);
 
-        for (String c : new String[]{"Patient ID", "Patient Name", "Age", "Gender", "Date", "Urgency", "Doctor"}) {
+        for (String c : new String[]{"Patient ID", "Patient Name", "Age", "Gender", "Date", "Urgency", "Doctor", "Concern"}) {
             patres.addColumn(c);
         }
         tab.getTableHeader().setReorderingAllowed(false);
@@ -89,10 +91,12 @@ public class Patienttab extends JFrame implements ActionListener {
         tab.getTableHeader().setForeground(Color.BLACK);
         place(new JScrollPane(tab), 10, 275, 810, 130);
 
+        place(btnSearch, 10, 420, 140, 40);
+        place(btnUpdate, 160, 420, 140, 40);
         place(btnAdd, 500, 420, 100, 40);
         place(btnRemove, 610, 420, 100, 40);
         place(btnBack, 720, 420, 100, 40);
-        for (JButton b : new JButton[]{btnAdd, btnRemove, btnBack, btnVerify}) {
+        for (JButton b : new JButton[]{btnAdd, btnRemove, btnBack, btnVerify, btnUpdate, btnSearch}) {
             b.addActionListener(this);
         }
 
@@ -139,7 +143,8 @@ public class Patienttab extends JFrame implements ActionListener {
 
     private void addTableRow(Appointments a) {
         patres.addRow(new Object[]{a.getPatientId(), a.getPatientName(), a.getPatientAge(),
-            a.getPatientGender(), a.getAppointmentDate(), a.getUrgencyLevel(), a.getDoctorName()});
+            a.getPatientGender(), a.getAppointmentDate(), a.getUrgencyLevel(), a.getDoctorName(),
+            a.getConcern()});
     }
 
     private void loadDoctorsIntoComboBox() {
@@ -151,6 +156,21 @@ public class Patienttab extends JFrame implements ActionListener {
         if (previous != null) {
             avaibdocs.setSelectedItem(previous);
         }
+    }
+
+    // ---------- validation ----------
+    // Returns the age, or -1 (after showing a message) if it is not a number from 1 to 120
+    private int parseAge(String ageText) {
+        try {
+            int age = Integer.parseInt(ageText);
+            if (age >= 1 && age <= 120) {
+                return age;
+            }
+            msg("Patient Age must be between 1 and 120.");
+        } catch (NumberFormatException ex) {
+            msg("Patient Age must be a valid number.");
+        }
+        return -1;
     }
 
     // ---------- patient ID verification (hash table) ----------
@@ -187,16 +207,66 @@ public class Patienttab extends JFrame implements ActionListener {
         msg("Patient verified: " + p.getName() + " (ID " + p.getId() + ").\nThe details were filled in for you.");
     }
 
+    // NEW: search registered patients by part of their name
+    private void searchByName() {
+        List<Patient> found = sds.searchPatientsByName(patnameF.getText());
+        if (found.isEmpty()) {
+            msg("No registered patient matches that name.");
+        } else if (found.size() == 1) {
+            patientIdF.setText(String.valueOf(found.get(0).getId()));
+            verifyPatientId();
+        } else {
+            StringBuilder sb = new StringBuilder("Matching patients:\n");
+            for (Patient p : found) {
+                sb.append(p.getId()).append(" - ").append(p.getName())
+                        .append(" (age ").append(p.getAge()).append(")\n");
+            }
+            sb.append("\nType the ID you want and click Verify.");
+            msg(sb.toString());
+        }
+    }
+
+    // NEW: save changed name / age / gender / history of a registered patient
+    private void updatePatient() {
+        String idText = patientIdF.getText().trim();
+        if (idText.isEmpty()) {
+            msg("Enter the Patient ID of the patient to update.");
+            return;
+        }
+        Patient p = lookupPatient(idText);
+        if (p == null) {
+            return;
+        }
+        String name = patnameF.getText().trim();
+        if (name.isEmpty()) {
+            msg("Patient name cannot be empty.");
+            return;
+        }
+        int age = parseAge(patageF.getText().trim());
+        if (age == -1) {
+            return;
+        }
+        if (!sds.updatePatient(p.getId(), name, age, (String) patgender.getSelectedItem(), medhistF.getText().trim())) {
+            msg("Could not update the patient.");
+            return;
+        }
+        loadAppointmentsIntoTable();   // rows now show the new details
+        msg("Patient " + p.getId() + " was updated.");
+    }
+
     // ---------- buttons ----------
     @Override
     public void actionPerformed(ActionEvent e) {
         Object s = e.getSource();
         if (s == btnBack) {
-            HospitalSysApp menu = new HospitalSysApp();
-            setVisible(false);
-            menu.setVisible(true);
+            new HospitalSysApp().setVisible(true);
+            dispose();                         // CHANGED: close this window instead of only hiding it
         } else if (s == btnVerify) {
             verifyPatientId();
+        } else if (s == btnSearch) {
+            searchByName();
+        } else if (s == btnUpdate) {
+            updatePatient();
         } else if (s == btnRemove) {
             removeSelected();
         } else if (s == btnAdd) {
@@ -204,6 +274,7 @@ public class Patienttab extends JFrame implements ActionListener {
         }
     }
 
+    // CHANGED: SystemDataStructures deletes it from the database, the heap, its list and the patient
     private void removeSelected() {
         int row = tab.getSelectedRow();
         if (row == -1) {
@@ -211,7 +282,7 @@ public class Patienttab extends JFrame implements ActionListener {
             return;
         }
         Appointments a = shown.get(row);
-        if (a.getAppointmentId() > 0 && !new AppointmentDAO().delete(a.getAppointmentId())) {
+        if (!sds.removeAppointment(a)) {
             msg("Could not remove the appointment from the database.");
             return;
         }
@@ -256,19 +327,30 @@ public class Patienttab extends JFrame implements ActionListener {
             msg("Please fill in all required fields.");
             return;
         }
+
+        // CHANGED: the date must be valid AND not in the past
+        java.time.LocalDate parsedDate;
         try {
-            java.time.LocalDate.parse(date);
+            parsedDate = java.time.LocalDate.parse(date);
         } catch (java.time.format.DateTimeParseException ex) {
-            msg("Date must be in YYYY-MM-DD format (e.g. 2026-11-20).");
+            msg("Date must be in YYYY-MM-DD format (e.g. 2026-12-20).");
             return;
         }
-        int age;
-        try {
-            age = Integer.parseInt(ageText);
-        } catch (NumberFormatException ex) {
-            msg("Patient Age must be a valid number.");
+        if (parsedDate.isBefore(java.time.LocalDate.now())) {
+            msg("Appointment date cannot be in the past.");
             return;
         }
+
+        // CHANGED: age must be 1 to 120
+        int age = parseAge(ageText);
+        if (age == -1) {
+            return;
+        }
+
+        // The doctor chosen in the dropdown (same order as DoctorManager's list)
+        List<Doctor> doctors = DoctorManager.getInstance().getAllDoctors();
+        int d = avaibdocs.getSelectedIndex();
+        Doctor selected = (d >= 0 && d < doctors.size()) ? doctors.get(d) : null;
 
         // New patient: pick an ID that is not used yet (hash lookup) and register them
         Patient patient = existing;
@@ -284,17 +366,12 @@ public class Patienttab extends JFrame implements ActionListener {
             }
         }
 
-        // The doctor chosen in the dropdown (same order as DoctorManager's list)
-        List<Doctor> doctors = DoctorManager.getInstance().getAllDoctors();
-        int d = avaibdocs.getSelectedIndex();
-        Doctor selected = (d >= 0 && d < doctors.size()) ? doctors.get(d) : null;
-
         Appointments appt = new Appointments(name, age, gender, String.valueOf(patient.getId()),
                 (doctor == null) ? "Not selected" : doctor,
                 (selected == null) ? "" : selected.getSpecialty(),
                 history, concern, date, urgency);
 
-        // Saves to MySQL, adds to the queue, links the patient, assigns the doctor
+        // Saves to MySQL (with the doctor's ID), adds to the queue, links the patient, assigns the doctor
         if (!sds.addAppointment(appt, patient, selected)) {
             msg("Failed to save the appointment to the MySQL database.");
             return;

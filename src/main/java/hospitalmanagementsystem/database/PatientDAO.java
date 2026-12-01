@@ -1,4 +1,3 @@
-
 package hospitalmanagementsystem.database;
 
 import hospitalmanagementsystem.model.Patient;
@@ -39,6 +38,41 @@ public class PatientDAO {
         } catch (SQLException e) {
 
             System.err.println("Could not save patient: "
+                    + e.getMessage());
+
+            return false;
+        }
+    }
+
+    // NEW: updates name, age, gender and medical history of an existing patient
+    public boolean update(Patient p) {
+
+        if (p == null || p.getId() <= 0
+                || p.getName() == null
+                || p.getName().trim().isEmpty()
+                || p.getAge() <= 0) {
+            return false;
+        }
+
+        String sql = "UPDATE patients "
+                + "SET name = ?, age = ?, gender = ?, medical_history = ? "
+                + "WHERE id = ?";
+
+        try (Connection conn = DataBaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, p.getName());
+            ps.setInt(2, p.getAge());
+            ps.setString(3, p.getGender());
+            ps.setString(4, p.getMedicalHistory());
+            ps.setInt(5, p.getId());
+
+            // >= 0: MySQL may report 0 rows when nothing actually changed
+            return ps.executeUpdate() >= 0;
+
+        } catch (SQLException e) {
+
+            System.err.println("Could not update patient: "
                     + e.getMessage());
 
             return false;
