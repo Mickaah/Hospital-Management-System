@@ -33,19 +33,26 @@ public class Doctortab extends JFrame implements ActionListener{
     private JButton btnLogin, btnBack;
     private JPanel backgroundPanel;
     private ImageIcon image;
-    // NEW: false = normal doctor log-in (opens the doctor home page)
-    //      true  = log-in for managing doctors (opens DoctorAdminTab)
-    private final boolean adminMode;
+    // What the log-in opens after a successful log-in
+    public static final int MODE_DOCTOR = 0;    // the doctor home page
+    public static final int MODE_ADMIN = 1;     // DoctorAdminTab (manage doctors)
+    public static final int MODE_BOOKING = 2;   // Patienttab (front desk: register patient and book appointment)
+    private final int mode;
     //comment
     
     // Normal doctor log-in (same as before)
     public Doctortab(){
-        this(false);
+        this(MODE_DOCTOR);
     }
     
-    // NEW: pass true to use this same screen as the log-in for the doctor management screen
+    // Kept for existing callers: true = log-in for managing doctors
     public Doctortab(boolean adminMode){
-        this.adminMode = adminMode;
+        this(adminMode ? MODE_ADMIN : MODE_DOCTOR);
+    }
+    
+    // Same log-in screen for every purpose; the mode decides what opens after a valid log-in
+    public Doctortab(int mode){
+        this.mode = mode;
         
         setTitle("HOSPITAL MANAGEMENT APP");
         setSize(900, 500);
@@ -83,7 +90,7 @@ public class Doctortab extends JFrame implements ActionListener{
         setIconImage(scaledImage);
         this.setLocationRelativeTo(null);
         
-        txtTop = new JLabel("Doctor Log-In");
+        txtTop = new JLabel(mode == MODE_BOOKING ? "Staff Log-In" : "Doctor Log-In");
         txtTop.setBounds(350, 100, 280, 50);
         txtTop.setFont(new Font("Western", Font.PLAIN, 36));
         add(txtTop);
@@ -148,9 +155,16 @@ public class Doctortab extends JFrame implements ActionListener{
                 return;
             }
             
-            // NEW: log-in for managing doctors goes to DoctorAdminTab instead of the home page
-            if (adminMode) {
+            // Log-in for managing doctors goes to DoctorAdminTab instead of the home page
+            if (mode == MODE_ADMIN) {
                 new hospitalmanagementsystem.GUI.DoctorAdminTab();   // shows itself
+                this.setVisible(false);
+                return;
+            }
+            
+            // Front desk: staff register the patient and book the appointment
+            if (mode == MODE_BOOKING) {
+                new hospitalmanagementsystem.GUI.Patienttab();       // shows itself
                 this.setVisible(false);
                 return;
             }

@@ -9,13 +9,14 @@ import hospitalmanagementsystem.model.Doctor;
 import java.util.ArrayList;
 import java.util.List;
 import java.sql.*;
-import javax.swing.JOptionPane;
 
 public class DoctorManager {
 
     private static DoctorManager instance;
-    private ArrayList<Doctor> doctorList = new ArrayList<>();
+
+    private final ArrayList<Doctor> doctorList = new ArrayList<>();
     private final DoctorDAO doctorDAO = new DoctorDAO();
+    private final AppointmentDAO appointmentDAO = new AppointmentDAO();
 
     private DoctorManager() {
         loadDoc();
@@ -28,188 +29,323 @@ public class DoctorManager {
         return instance;
     }
 
-    // Load doctors from doctor_accs.accounts
+    // Load doctors from the accounts table
     private void loadDoc() {
         doctorList.clear();
 
         String sql = "SELECT * FROM accounts";
 
-        try (Connection conn = DataBaseConnection.getConnection();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
+        try (Connection conn = DataBaseConnection.getConnection()) {
 
-            while (rs.next()) {
-                doctorList.add(new Doctor(
-                    rs.getInt("id"),
-                    rs.getString("NAME"),
-                    rs.getString("SPEC"),
-                    rs.getString("USERNAME"),
-                    rs.getString("PASSWORD")
-                ));
+            if (conn == null) {
+                throw new SQLException("Database connection failed.");
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(sql);
+                 ResultSet rs = ps.executeQuery()) {
+
+                while (rs.next()) {
+                    doctorList.add(new Doctor(
+                        rs.getInt("id"),
+                        rs.getString("NAME"),
+                        rs.getString("SPEC"),
+                        rs.getString("USERNAME"),
+                        rs.getString("PASSWORD")
+                    ));
+                }
             }
 
             System.out.println("Doctors loaded: " + doctorList.size());
 
         } catch (SQLException e) {
-            JOptionPane.showMessageDialog(
-                null,
-                "Failed to load doctors: " + e.getMessage()
-            );
-            e.printStackTrace();
+            System.err.println("Failed to load doctors: " + e.getMessage());
         }
 
         rebuildAssignments();
     }
 
-    // NEW: Doctor.patients is kept in memory only, so rebuild it from the saved waiting appointments
+    // Rebuild doctor-patient assignments from waiting appointments
     private void rebuildAssignments() {
-        for (Appointments a : new AppointmentDAO().getAll()) {
-            if (a.getDoctorId() <= 0) {
+
+        List<Appointments> appointments = appointmentDAO.getAll();
+
+        if (appointments == null) {
+            return;
+        }
+
+        for (Appointments appointment : appointments) {
+
+            if (appointment.getDoctorId() <= 0) {
                 continue;
             }
-            Doctor doc = searchDoctor(a.getDoctorId());
-            if (doc != null) {
+
+            Doctor doctor = searchDoctor(appointment.getDoctorId());
+
+            if (doctor != null) {
                 try {
-                    doc.assignPatient(Integer.parseInt(a.getPatientId()));
-                } catch (NumberFormatException ignored) {
-                    // appointment without a numeric patient ID: skip it
+                    int patientId = Integer.parseInt(
+                        appointment.getPatientId()
+                    );
+
+                    doctor.assignPatient(patientId);
+
+                } catch (NumberFormatException e) {
+                    System.err.println(
+                        "Invalid patient ID: " +
+                        appointment.getPatientId()
+                    );
                 }
             }
         }
     }
 
+    // Return a copy of the doctor list
     public ArrayList<Doctor> getDoc() {
-        return doctorList;
+        return new ArrayList<>(doctorList);
     }
 
-    // Old method: adds to memory ONLY (nothing is saved). Use registerDoctor() to save to the database.
+    // Add doctor to memory
     public void addDoctor(Doctor doctor) {
-        if (doctor != null) {
-            doctorList.add(doctor);
-            System.out.println("Doctor registered: " + doctor);
+
+        if (doctor == null) {
+            return;
         }
+
+        if (searchDoctor(doctor.getId()) != null) {
+            return;
+        }
+
+        doctorList.add(doctor);
+
+        System.out.println("Doctor added: " + doctor);
     }
 
-    // NEW: saves a new doctor to the database, then adds it to the list. Returns the doctor, or null.
-    public Doctor registerDoctor(String name, String specialty, String username, String password) {
-        if (isBlank(name) || isBlank(specialty) || isBlank(username) || isBlank(password)) {
+    // Register a new doctor and save to database
+    public Doctor registerDoctor(
+        String name,
+        String specialty,
+        String username,
+        String password
+    ) {
+
+        if (isBlank(name) ||
+            isBlank(specialty) ||
+            isBlank(username) ||
+            isBlank(password)) {
+
             return null;
         }
-        if (doctorDAO.usernameExists(username.trim())) {
+
+        name = name.trim();
+        specialty = specialty.trim();
+        username = username.trim();
+
+        if (doctorDAO.usernameExists(username)) {
             return null;
         }
-        int id = doctorDAO.insert(name.trim(), specialty.trim(), username.trim(), password);
+
+        int id = doctorDAO.insert(
+            name,
+            specialty,
+            username,
+            password
+        );
+
         if (id <= 0) {
             return null;
         }
-        Doctor doctor = new Doctor(id, name.trim(), specialty.trim(), username.trim(), password);
+
+        Doctor doctor = new Doctor(
+            id,
+            name,
+            specialty,
+            username,
+            password
+        );
+
         doctorList.add(doctor);
+
+        System.out.println("Doctor registered: " + doctor);
+
         return doctor;
     }
 
-    // NEW: changes a doctor's name and specialty (database first, then the list is reloaded)
+    // Update doctor information
     public boolean updateDoctor(int id, String name, String specialty) {
-        if (searchDoctor(id) == null || isBlank(name) || isBlank(specialty)) {
+
+        Doctor doctor = searchDoctor(id);
+
+        if (doctor == null ||
+            isBlank(name) ||
+            isBlank(specialty)) {
+
             return false;
         }
-        if (!doctorDAO.update(id, name.trim(), specialty.trim())) {
+
+        name = name.trim();
+        specialty = specialty.trim();
+
+        if (!doctorDAO.update(id, name, specialty)) {
             return false;
         }
-        loadDoc();   // note: a Doctor object kept by a logged-in screen is stale until the next log-in
+
+        doctor.setName(name);
+        doctor.setSpecialty(specialty);
+
+        System.out.println("Doctor updated successfully.");
+
         return true;
     }
 
     // Doctor login
-    public Doctor login(String USERNAME, String PASSWORD) {
-        for (Doctor doc : doctorList) {
-            if (doc.checkLogin(USERNAME, PASSWORD)) {
-                return doc;
+    public Doctor login(String username, String password) {
+
+        if (isBlank(username) || isBlank(password)) {
+            return null;
+        }
+
+        for (Doctor doctor : doctorList) {
+
+            if (doctor.checkLogin(username.trim(), password)) {
+                return doctor;
             }
         }
+
         return null;
     }
 
     // Search doctor by ID
     public Doctor searchDoctor(int id) {
-        for (Doctor doc : doctorList) {
-            if (doc.getId() == id) {
-                return doc;
+
+        for (Doctor doctor : doctorList) {
+
+            if (doctor.getId() == id) {
+                return doctor;
             }
         }
+
         return null;
     }
 
-    // NEW: search doctors by part of their name or specialty
+    // Search doctors by name or specialty
     public List<Doctor> searchDoctorsByName(String keyword) {
+
         List<Doctor> matched = new ArrayList<>();
+
         if (isBlank(keyword)) {
             return matched;
         }
-        String k = keyword.trim().toLowerCase();
-        for (Doctor doc : doctorList) {
-            if (String.valueOf(doc).toLowerCase().contains(k)) {   // toString has name and specialty
-                matched.add(doc);
+
+        String search = keyword.trim().toLowerCase();
+
+        for (Doctor doctor : doctorList) {
+
+            String doctorInfo = String.valueOf(doctor).toLowerCase();
+
+            if (doctorInfo.contains(search)) {
+                matched.add(doctor);
             }
         }
+
         return matched;
     }
 
     // Assign patient to doctor
     public boolean assignPatientToDoctor(int doctorId, int patientId) {
+
         Doctor doctor = searchDoctor(doctorId);
 
-        if (doctor != null) {
-            doctor.assignPatient(patientId);
-            System.out.println(
-                "Patient ID " + patientId +
-                " assigned to " + doctor
-            );
-            return true;
+        if (doctor == null) {
+            System.out.println("Doctor not found.");
+            return false;
         }
 
-        System.out.println("Doctor ID " + doctorId + " not found.");
-        return false;
+        doctor.assignPatient(patientId);
+
+        System.out.println(
+            "Patient ID " + patientId +
+            " assigned to " + doctor
+        );
+
+        return true;
     }
 
     // Search doctors by specialty
     public List<Doctor> getDoctorsBySpecialty(String specialty) {
+
         List<Doctor> matchedDoctors = new ArrayList<>();
 
-        for (Doctor doc : doctorList) {
-            if (doc.getSpecialty() != null &&
-                doc.getSpecialty().equalsIgnoreCase(specialty)) {
-                matchedDoctors.add(doc);
+        if (isBlank(specialty)) {
+            return matchedDoctors;
+        }
+
+        for (Doctor doctor : doctorList) {
+
+            if (doctor.getSpecialty() != null &&
+                doctor.getSpecialty().equalsIgnoreCase(specialty.trim())) {
+
+                matchedDoctors.add(doctor);
             }
         }
 
         return matchedDoctors;
     }
 
-    // CHANGED: deletes from the database too. A doctor with waiting appointments cannot be removed.
+    // Remove doctor from database and memory
     public boolean removeDoctor(int id) {
+
         Doctor doctor = searchDoctor(id);
+
         if (doctor == null) {
             return false;
         }
-        for (Appointments a : new AppointmentDAO().getAll()) {
-            if (a.getDoctorId() == id) {
-                return false;
+
+        // Check waiting appointments
+        List<Appointments> appointments = appointmentDAO.getAll();
+
+        if (appointments != null) {
+
+            for (Appointments appointment : appointments) {
+
+                if (appointment.getDoctorId() == id) {
+                    System.out.println(
+                        "Cannot delete doctor with waiting appointments."
+                    );
+
+                    return false;
+                }
             }
         }
+
+        // Prevent deletion if patients are still assigned
+        if (!doctor.getAssignedPatientIds().isEmpty()) {
+
+            System.out.println(
+                "Cannot delete doctor with assigned patients."
+            );
+
+            return false;
+        }
+
         if (!doctorDAO.delete(id)) {
             return false;
         }
+
         doctorList.remove(doctor);
+
+        System.out.println("Doctor deleted successfully.");
+
         return true;
     }
 
     // Return all doctors
     public List<Doctor> getAllDoctors() {
-        return doctorList;
+        return new ArrayList<>(doctorList);
     }
 
     // Display all doctors
     public void displayAllDoctors() {
+
         if (doctorList.isEmpty()) {
             System.out.println("No doctors registered.");
             return;
@@ -217,16 +353,18 @@ public class DoctorManager {
 
         System.out.println("--- Hospital Doctor Directory ---");
 
-        for (Doctor doc : doctorList) {
+        for (Doctor doctor : doctorList) {
+
             System.out.println(
-                "ID: " + doc.getId() +
-                " | " + doc +
+                "ID: " + doctor.getId() +
+                " | " + doctor +
                 " | Patients Assigned: " +
-                doc.getAssignedPatientIds().size()
+                doctor.getAssignedPatientIds().size()
             );
         }
     }
 
+    // Check empty or blank strings
     private static boolean isBlank(String s) {
         return s == null || s.trim().isEmpty();
     }

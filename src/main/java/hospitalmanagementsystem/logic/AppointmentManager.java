@@ -1,20 +1,19 @@
 package hospitalmanagementsystem.logic;
 
 import hospitalmanagementsystem.database.AppointmentDAO;
-import hospitalmanagementsystem.dsa.AppointmentPriorityQueue;
+import hospitalmanagementsystem.dsa.SystemDataStructures;
 import hospitalmanagementsystem.model.Appointments;
+import hospitalmanagementsystem.model.Doctor;
+import hospitalmanagementsystem.model.Patient;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 public class AppointmentManager {
+
     private static AppointmentManager instance;
 
-    // Custom heap: highest urgency first, then lowest appointment ID
-    private final AppointmentPriorityQueue appointmentQueue = new AppointmentPriorityQueue();
-    private final List<Appointments> appointmentHistory = new ArrayList<>();
-    private final Set<Integer> knownAppointmentIds = new HashSet<>(); // O(1) duplicate-ID check
+    private final SystemDataStructures sds = SystemDataStructures.getInstance();
+    private final AppointmentDAO appointmentDAO = new AppointmentDAO();
 
     private AppointmentManager() {
     }
@@ -26,94 +25,96 @@ public class AppointmentManager {
         return instance;
     }
 
-    // Returns false (and does nothing) if an appointment with the same ID already exists
     public boolean addAppointment(Appointments a) {
-        if (a == null || !knownAppointmentIds.add(a.getAppointmentId())) {
+        if (a == null || a.getPatientId() == null) {
             return false;
         }
-        appointmentQueue.addAppointment(a);
-        appointmentHistory.add(a);
-        return true;
+        try {
+            int patientId = Integer.parseInt(a.getPatientId().trim());
+            Patient p = sds.findPatient(patientId);
+            Doctor d = (a.getDoctorId() > 0)
+                    ? DoctorManager.getInstance().searchDoctor(a.getDoctorId())
+                    : null;
+            return sds.addAppointment(a, p, d);
+        } catch (NumberFormatException e) {
+            return false;
+        }
     }
 
     public void removeAppointment(Appointments a) {
-        appointmentQueue.removeAppointment(a);
-        if (appointmentHistory.remove(a)) {
-            knownAppointmentIds.remove(a.getAppointmentId());
-        }
+        sds.removeAppointment(a);
     }
 
     // Cancels an appointment everywhere: MySQL and the queue. Returns false if MySQL could not delete it.
     public boolean cancelAppointment(int appointmentId) {
-        if (appointmentId > 0 && !new AppointmentDAO().delete(appointmentId)) {
+        if (appointmentId <= 0) {
             return false;
         }
-        for (Appointments a : new ArrayList<>(appointmentHistory)) {
+        for (Appointments a : sds.getAppointmentHistory()) {
             if (a.getAppointmentId() == appointmentId) {
-                removeAppointment(a);
+                return sds.removeAppointment(a);
             }
         }
-        return true;
+        return appointmentDAO.delete(appointmentId);
     }
 
     // Finishes an appointment: saves the treatment and marks it DONE in MySQL (the row stays as history),
     // and takes it out of the waiting queue. Returns false if MySQL could not update it.
     public boolean completeAppointment(int appointmentId, String treatment) {
-        if (!new AppointmentDAO().markDone(appointmentId, treatment)) {
-            return false;
-        }
-        for (Appointments a : appointmentHistory) {
-            if (a.getAppointmentId() == appointmentId) {
-                appointmentQueue.removeAppointment(a);
-                a.setStatus(Appointments.STATUS_DONE);
-                a.setTreatment(treatment);
-            }
-        }
-        return true;
+        return sds.completeAppointmentById(appointmentId, treatment);
     }
 
     public int generateNextAppointmentId() {
         int max = 0;
-        for (Appointments a : appointmentHistory) {
+        for (Appointments a : sds.getAppointmentHistory()) {
             max = Math.max(max, a.getAppointmentId());
         }
         return max + 1;
     }
 
     public boolean appointmentIdExists(int appointmentId) {
-        return knownAppointmentIds.contains(appointmentId);
+        if (appointmentId <= 0) {
+            return false;
+        }
+        for (Appointments a : sds.getAppointmentHistory()) {
+            if (a.getAppointmentId() == appointmentId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Removes and returns the most urgent appointment, or null if the queue is empty
-    // (history and the ID set keep it, so IDs are not reused)
     public Appointments getNextUrgentAppointment() {
-        return appointmentQueue.processNextAppointment();
+        return sds.processNextAppointment();
     }
 
     public Appointments processNextAppointment() {
-        return appointmentQueue.processNextAppointment();
+        return sds.processNextAppointment();
     }
 
     public Appointments peekNextUrgentAppointment() {
-        return appointmentQueue.peekNextAppointment();
+        List<Appointments> ordered = sds.getAppointmentsInPriorityOrder();
+        return ordered.isEmpty() ? null : ordered.get(0);
     }
 
     public List<Appointments> getAllAppointments() {
-        return appointmentHistory;
+        return sds.getAppointmentHistory();
     }
 
     // The queue in priority order: urgency (highest first), then appointment ID
     public List<Appointments> getPriorityQueueAppointments() {
-        return appointmentQueue.getAllAppointments();
+        return sds.getAppointmentsInPriorityOrder();
     }
 
     public List<Appointments> searchAppointments(String query) {
-        String q = query.toLowerCase();
+        String q = (query == null) ? "" : query.trim().toLowerCase();
         List<Appointments> results = new ArrayList<>();
-        for (Appointments a : appointmentHistory) {
-            if (a.getPatientName().toLowerCase().contains(q)
-                    || a.getPatientId().toLowerCase().contains(q)
-                    || a.getDoctorName().toLowerCase().contains(q)) {
+        for (Appointments a : getAllAppointments()) {
+            if (q.isEmpty()
+                    || containsIgnoreCase(a.getPatientName(), q)
+                    || containsIgnoreCase(a.getPatientId(), q)
+                    || containsIgnoreCase(a.getDoctorName(), q)) {
                 results.add(a);
             }
         }
@@ -135,22 +136,31 @@ public class AppointmentManager {
     }
 
     private static boolean matches(Appointments a, String q) {
-        String[] fields = {String.valueOf(a.getAppointmentId()), a.getPatientName(), a.getPatientId(),
-            a.getDoctorName(), AppointmentDAO.resolveSpecialty(a), a.getAppointmentDate(),
-            a.getUrgencyLevel(), a.getConcern()};
+        String[] fields = {
+            String.valueOf(a.getAppointmentId()),
+            a.getPatientName(),
+            a.getPatientId(),
+            a.getDoctorName(),
+            AppointmentDAO.resolveSpecialty(a),
+            a.getAppointmentDate(),
+            a.getUrgencyLevel(),
+            a.getConcern()
+        };
         for (String f : fields) {
-            if (f != null && f.toLowerCase().contains(q)) {
+            if (containsIgnoreCase(f, q)) {
                 return true;
             }
         }
         return false;
     }
 
-    // Loads the appointments saved in MySQL; addAppointment skips IDs that are already loaded
+    private static boolean containsIgnoreCase(String value, String lowerQuery) {
+        return value != null && value.toLowerCase().contains(lowerQuery);
+    }
+
+    // Syncs any new WAITING appointments from MySQL into SystemDataStructures without duplicating
     public void loadFromDatabase() {
-        for (Appointments a : new AppointmentDAO().getAll()) {
-            addAppointment(a);
-        }
+        sds.syncWaitingFromDatabase();
     }
 
     // "Dr. Almazan (General Medicine)" becomes "almazan"
@@ -158,7 +168,11 @@ public class AppointmentManager {
         if (name == null) {
             return "";
         }
-        return name.toLowerCase().replaceAll("\\(.*?\\)", "").trim().replaceAll("^dr\\.\\s*|^dr\\s+", "").trim();
+        return name.toLowerCase()
+                .replaceAll("\\(.*?\\)", "")
+                .trim()
+                .replaceAll("^dr\\.\\s*|^dr\\s+", "")
+                .trim();
     }
 
     // Does the doctor text saved on an appointment belong to this doctor name? (names only)

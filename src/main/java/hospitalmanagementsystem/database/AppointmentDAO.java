@@ -11,8 +11,10 @@ import java.util.List;
 
 public class AppointmentDAO {
 
-    // Gets the doctor's specialty from the appointment
     public static String resolveSpecialty(Appointments a) {
+        if (a == null) {
+            return "";
+        }
         String specialty = a.getSpecialty();
         if (specialty != null && !specialty.trim().isEmpty()) {
             return specialty.trim();
@@ -28,7 +30,6 @@ public class AppointmentDAO {
         return "";
     }
 
-    // Saves an appointment to the database
     public boolean insert(Appointments a) {
         if (a == null || a.getPatientId() == null
                 || a.getPatientName() == null || a.getPatientName().trim().isEmpty()) {
@@ -37,7 +38,7 @@ public class AppointmentDAO {
 
         int patientId;
         try {
-            patientId = Integer.parseInt(a.getPatientId());
+            patientId = Integer.parseInt(a.getPatientId().trim());
             if (patientId <= 0) {
                 return false;
             }
@@ -56,7 +57,7 @@ public class AppointmentDAO {
              PreparedStatement ps = conn.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
 
             ps.setInt(1, patientId);
-            ps.setString(2, a.getPatientName());
+            ps.setString(2, a.getPatientName().trim());
             ps.setInt(3, a.getPatientAge());
             ps.setString(4, a.getPatientGender());
             ps.setInt(5, a.getDoctorId());
@@ -83,86 +84,84 @@ public class AppointmentDAO {
         return false;
     }
 
-    // Waiting appointments only (this is what the queue and the lists use)
     public List<Appointments> getAll() {
-        return select("WHERE status IS NULL OR status = 'WAITING'");
+        return queryAppointments(
+                "SELECT * FROM appointments WHERE status IS NULL OR status <> ? ORDER BY appointment_id ASC",
+                ps -> ps.setString(1, Appointments.STATUS_DONE)
+        );
     }
 
-    // Finished visits of every patient (used by the summary report)
-    public List<Appointments> getCompleted() {
-        return select("WHERE status = 'DONE'");
-    }
-
-    // Every appointment of one patient, waiting and finished (used by the patient report)
     public List<Appointments> getByPatientId(int patientId) {
-        return select("WHERE patient_id = ?", patientId);
+        return queryAppointments(
+                "SELECT * FROM appointments WHERE patient_id = ? ORDER BY appointment_id ASC",
+                ps -> ps.setInt(1, patientId)
+        );
     }
 
-    // Marks an appointment as finished and saves the treatment; the row stays as history
+    public List<Appointments> getCompleted() {
+        return queryAppointments(
+                "SELECT * FROM appointments WHERE status = ? ORDER BY appointment_id ASC",
+                ps -> ps.setString(1, Appointments.STATUS_DONE)
+        );
+    }
+
     public boolean markDone(int appointmentId, String treatment) {
-        String sql = "UPDATE appointments SET status = 'DONE', treatment = ? WHERE appointment_id = ?";
-        try (Connection conn = DataBaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setString(1, treatment == null ? "" : treatment.trim());
-            ps.setInt(2, appointmentId);
-            return ps.executeUpdate() > 0;
-
-        } catch (SQLException e) {
-            System.err.println("Could not complete appointment: " + e.getMessage());
+        if (appointmentId <= 0) {
             return false;
         }
+        String sql = "UPDATE appointments SET status = ?, treatment = ? WHERE appointment_id = ?";
+        return runUpdate(sql, "Could not mark appointment done: ", ps -> {
+            ps.setString(1, Appointments.STATUS_DONE);
+            ps.setString(2, treatment == null ? "" : treatment.trim());
+            ps.setInt(3, appointmentId);
+        });
     }
 
-    // NEW: updates the patient details copied into the patient's appointment rows
     public boolean updatePatientDetails(int patientId, String name, int age, String gender) {
-        String sql = "UPDATE appointments SET patient_name = ?, patient_age = ?, patient_gender = ? "
-                + "WHERE patient_id = ?";
-        try (Connection conn = DataBaseConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setString(1, name);
+        if (patientId <= 0) {
+            return false;
+        }
+        String sql = "UPDATE appointments SET patient_name = ?, patient_age = ?, patient_gender = ? WHERE patient_id = ?";
+        return runUpdate(sql, "Could not update appointment patient details: ", ps -> {
+            ps.setString(1, name == null ? "" : name.trim());
             ps.setInt(2, age);
             ps.setString(3, gender);
             ps.setInt(4, patientId);
-            ps.executeUpdate();          // 0 rows is fine: the patient may have no appointments
-            return true;
-
-        } catch (SQLException e) {
-            System.err.println("Could not update appointment details: " + e.getMessage());
-            return false;
-        }
+        });
     }
 
-    // Deletes an appointment using its ID (cancelling it)
     public boolean delete(int appointmentId) {
+        if (appointmentId <= 0) {
+            return false;
+        }
         String sql = "DELETE FROM appointments WHERE appointment_id = ?";
+        return runUpdate(sql, "Could not delete appointment: ", ps -> ps.setInt(1, appointmentId));
+    }
+
+    private boolean runUpdate(String sql, String errorPrefix, StatementBinder binder) {
         try (Connection conn = DataBaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            ps.setInt(1, appointmentId);
+            binder.bind(ps);
             return ps.executeUpdate() > 0;
-
         } catch (SQLException e) {
-            System.err.println("Could not delete appointment: " + e.getMessage());
+            System.err.println(errorPrefix + e.getMessage());
             return false;
         }
     }
 
-    // Runs SELECT * FROM appointments with the given WHERE clause and parameters
-    private List<Appointments> select(String where, Object... params) {
-        List<Appointments> list = new ArrayList<>();
-        String sql = "SELECT * FROM appointments " + where + " ORDER BY appointment_id";
+    @FunctionalInterface
+    private interface StatementBinder {
+        void bind(PreparedStatement ps) throws SQLException;
+    }
 
+    private List<Appointments> queryAppointments(String sql, StatementBinder binder) {
+        List<Appointments> list = new ArrayList<>();
         try (Connection conn = DataBaseConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-
-            for (int i = 0; i < params.length; i++) {
-                ps.setObject(i + 1, params[i]);
-            }
+            binder.bind(ps);
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    list.add(readRow(rs));
+                    list.add(mapRow(rs));
                 }
             }
         } catch (SQLException e) {
@@ -171,23 +170,23 @@ public class AppointmentDAO {
         return list;
     }
 
-    private Appointments readRow(ResultSet rs) throws SQLException {
+    private Appointments mapRow(ResultSet rs) throws SQLException {
         Appointments a = new Appointments(
                 rs.getString("patient_name"),
                 rs.getInt("patient_age"),
                 rs.getString("patient_gender"),
                 String.valueOf(rs.getInt("patient_id")),
+                rs.getInt("doctor_id"),
                 rs.getString("doctor_name"),
                 rs.getString("specialty"),
                 rs.getString("medical_history"),
                 rs.getString("concern"),
                 rs.getString("appointment_date"),
-                rs.getString("urgency_level"));
-
+                rs.getString("urgency_level")
+        );
         a.setAppointmentId(rs.getInt("appointment_id"));
-        a.setDoctorId(rs.getInt("doctor_id"));
         String status = rs.getString("status");
-        a.setStatus(status == null ? Appointments.STATUS_WAITING : status);
+        a.setStatus((status == null || status.trim().isEmpty()) ? Appointments.STATUS_WAITING : status.trim());
         a.setTreatment(rs.getString("treatment"));
         return a;
     }

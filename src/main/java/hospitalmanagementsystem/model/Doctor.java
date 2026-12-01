@@ -1,5 +1,6 @@
 package hospitalmanagementsystem.model;
 
+import hospitalmanagementsystem.database.DoctorDAO;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,10 +73,12 @@ public class Doctor {
 
     // Checks the doctor's login credentials
     public boolean checkLogin(String user, String pass) {
-
-        return USERNAME != null && PASSWORD != null
-                && USERNAME.equals(user)
-                && PASSWORD.equals(pass);
+        if (USERNAME == null || PASSWORD == null || user == null || pass == null) {
+            return false;
+        }
+        String hashedInput = DoctorDAO.hashPassword(pass);
+        return USERNAME.equals(user.trim())
+                && (PASSWORD.equals(hashedInput) || PASSWORD.equals(pass));
     }
 
     // Assigns a patient to the doctor
