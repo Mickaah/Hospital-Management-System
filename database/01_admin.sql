@@ -43,6 +43,6 @@ CREATE TABLE IF NOT EXISTS `appointments` (
   KEY `idx_appt_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- Default admin account: username = admin, password = admin123
+
 INSERT IGNORE INTO `accounts` (`NAME`, `SPEC`, `USERNAME`, `PASSWORD`) VALUES
 ('Admin', 'Administrator', 'admin', 'admin123');
