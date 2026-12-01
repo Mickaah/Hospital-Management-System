@@ -8,32 +8,35 @@ import java.sql.Statement;
 
 public class DataBaseConnection {
 
-    private static final String URL = "jdbc:mysql://localhost:3306/doctor_accs?useSSL=false&serverTimezone=UTC";
+    private static final String URL = "jdbc:mysql://localhost:3306/Hospital_db?useSSL=false&serverTimezone=UTC";
     private static final String USER = "root";
     private static final String PASSWORD = "";
 
-    private static boolean initialized = false;
+    private static volatile boolean initialized = false;
 
-    // Opens a connection; the tables are created/upgraded the first time this is called
     public static Connection getConnection() throws SQLException {
-        Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
-        ensureInitialized();
-        return conn;
-    }
-
-    private static synchronized void ensureInitialized() {
         if (!initialized) {
             initialize();
         }
+        return DriverManager.getConnection(URL, USER, PASSWORD);
     }
 
-    public static boolean initialize() {
-        initialized = true;
+    public static synchronized boolean initialize() {
+        if (initialized) {
+            return true;
+        }
+
+        String accounts = "CREATE TABLE IF NOT EXISTS accounts ("
+                + "id INT AUTO_INCREMENT PRIMARY KEY, "
+                + "NAME VARCHAR(100) NOT NULL, "
+                + "SPEC VARCHAR(100) NOT NULL, "
+                + "USERNAME VARCHAR(50) NOT NULL UNIQUE, "
+                + "PASSWORD VARCHAR(64) NOT NULL)";
 
         String patients = "CREATE TABLE IF NOT EXISTS patients ("
                 + "id INT AUTO_INCREMENT PRIMARY KEY, "
                 + "name VARCHAR(100) NOT NULL, "
-                + "age INT NOT NULL, "
+                + "age INT DEFAULT NULL, "
                 + "gender VARCHAR(20), "
                 + "medical_history TEXT)";
 
@@ -53,37 +56,52 @@ public class DataBaseConnection {
                 + "status VARCHAR(20) DEFAULT 'WAITING', "
                 + "treatment TEXT)";
 
-        try (Connection conn = getConnection();
+        try (Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
              Statement st = conn.createStatement()) {
 
+            st.execute(accounts);
             st.execute(patients);
             st.execute(appointments);
 
-            // Upgrade an appointments table created by an older version (keeps your existing rows)
             addColumnIfMissing(conn, st, "appointments", "doctor_id", "INT DEFAULT 0");
             addColumnIfMissing(conn, st, "appointments", "status", "VARCHAR(20) DEFAULT 'WAITING'");
             addColumnIfMissing(conn, st, "appointments", "treatment", "TEXT");
 
+            addIndexIfMissing(conn, st, "appointments", "idx_appt_patient", "patient_id");
+            addIndexIfMissing(conn, st, "appointments", "idx_appt_doctor", "doctor_id");
+            addIndexIfMissing(conn, st, "appointments", "idx_appt_status", "status");
+
+            initialized = true;
             System.out.println("Connected to 'doctor_accs' database successfully!");
             System.out.println("Tables initialized successfully!");
             return true;
 
         } catch (SQLException e) {
+            initialized = false;
             System.err.println("Database initialization failed: " + e.getMessage());
             return false;
         }
     }
 
-    // Adds a column only if the table does not have it yet
     private static void addColumnIfMissing(Connection conn, Statement st, String table,
             String column, String definition) throws SQLException {
-        try (ResultSet rs = conn.getMetaData().getColumns(conn.getCatalog(), null, table, null)) {
+        try (ResultSet rs = conn.getMetaData().getColumns(conn.getCatalog(), null, table, column)) {
+            if (rs.next()) {
+                return;
+            }
+        }
+        st.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+    }
+
+    private static void addIndexIfMissing(Connection conn, Statement st, String table,
+            String indexName, String column) throws SQLException {
+        try (ResultSet rs = conn.getMetaData().getIndexInfo(conn.getCatalog(), null, table, false, false)) {
             while (rs.next()) {
-                if (column.equalsIgnoreCase(rs.getString("COLUMN_NAME"))) {
+                if (indexName.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
                     return;
                 }
             }
         }
-        st.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
+        st.execute("CREATE INDEX " + indexName + " ON " + table + " (" + column + ")");
     }
 }

@@ -58,9 +58,9 @@ public class Patienttab extends JFrame implements ActionListener {
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
-        JLabel title = new JLabel("Book an Appointment");
+        JLabel title = new JLabel("Front Desk: Book Appointment");
         title.setFont(new Font("Arial", Font.PLAIN, 20));
-        place(title, 10, 5, 280, 50);
+        place(title, 10, 5, 385, 50);
 
         label("Patient ID:", 400, 5, 135);          put(patientIdF, 540, 20, 150, 20);
         patientIdF.setToolTipText("Returning patient: enter the ID and click Verify. Leave blank for a new patient.");
