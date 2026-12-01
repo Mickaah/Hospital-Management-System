@@ -1,8 +1,8 @@
-CREATE DATABASE IF NOT EXISTS `doctor_accs`
+CREATE DATABASE IF NOT EXISTS `Hospital_db`
   DEFAULT CHARACTER SET utf8mb4
   COLLATE utf8mb4_general_ci;
 
-USE `doctor_accs`;
+USE `Hospital_db`;
 
 CREATE TABLE IF NOT EXISTS `accounts` (
   `id` int(11) NOT NULL AUTO_INCREMENT,
@@ -43,6 +43,6 @@ CREATE TABLE IF NOT EXISTS `appointments` (
   KEY `idx_appt_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
--- Default admin account: username = admin, password = admin123 (SHA-256)
+-- Default admin account: username = admin, password = admin123
 INSERT IGNORE INTO `accounts` (`NAME`, `SPEC`, `USERNAME`, `PASSWORD`) VALUES
 ('Admin', 'Administrator', 'admin', 'admin123');
