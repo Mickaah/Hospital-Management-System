@@ -114,6 +114,26 @@ public class AppointmentDAO {
         }
     }
 
+    // NEW: updates the patient details copied into the patient's appointment rows
+    public boolean updatePatientDetails(int patientId, String name, int age, String gender) {
+        String sql = "UPDATE appointments SET patient_name = ?, patient_age = ?, patient_gender = ? "
+                + "WHERE patient_id = ?";
+        try (Connection conn = DataBaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+
+            ps.setString(1, name);
+            ps.setInt(2, age);
+            ps.setString(3, gender);
+            ps.setInt(4, patientId);
+            ps.executeUpdate();          // 0 rows is fine: the patient may have no appointments
+            return true;
+
+        } catch (SQLException e) {
+            System.err.println("Could not update appointment details: " + e.getMessage());
+            return false;
+        }
+    }
+
     // Deletes an appointment using its ID (cancelling it)
     public boolean delete(int appointmentId) {
         String sql = "DELETE FROM appointments WHERE appointment_id = ?";

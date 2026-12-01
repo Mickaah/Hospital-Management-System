@@ -33,9 +33,19 @@ public class Doctortab extends JFrame implements ActionListener{
     private JButton btnLogin, btnBack;
     private JPanel backgroundPanel;
     private ImageIcon image;
+    // NEW: false = normal doctor log-in (opens the doctor home page)
+    //      true  = log-in for managing doctors (opens DoctorAdminTab)
+    private final boolean adminMode;
     //comment
     
+    // Normal doctor log-in (same as before)
     public Doctortab(){
+        this(false);
+    }
+    
+    // NEW: pass true to use this same screen as the log-in for the doctor management screen
+    public Doctortab(boolean adminMode){
+        this.adminMode = adminMode;
         
         setTitle("HOSPITAL MANAGEMENT APP");
         setSize(900, 500);
@@ -135,6 +145,13 @@ public class Doctortab extends JFrame implements ActionListener{
                 JOptionPane.showMessageDialog(this, "Invalid username or password.",
                         "Log-In Failed", JOptionPane.ERROR_MESSAGE);
                 txtPass.setText("");
+                return;
+            }
+            
+            // NEW: log-in for managing doctors goes to DoctorAdminTab instead of the home page
+            if (adminMode) {
+                new hospitalmanagementsystem.GUI.DoctorAdminTab();   // shows itself
+                this.setVisible(false);
                 return;
             }
             

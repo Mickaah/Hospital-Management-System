@@ -34,7 +34,7 @@ import javax.swing.*;
  */
 public class HospitalSysApp extends JFrame implements ActionListener{
     private JLabel Title, landing, hoslogo; //logo name added
-   private JButton gtpatient, gtdoc, gtappt;
+   private JButton gtpatient, gtdoc, gtappt, gtdocadmin; // gtdocadmin: opens the doctor management screen
    private JPanel backgroundPanel;
    private ImageIcon image;
     
@@ -97,23 +97,30 @@ public class HospitalSysApp extends JFrame implements ActionListener{
         add(landing);
         
         gtpatient = new JButton("Book Appointment (Patient)");
-        gtpatient.setBounds(130, 280, 320, 70);
+        gtpatient.setBounds(130, 250, 320, 60);
         gtpatient.setFont(new Font("Western", Font.PLAIN, 20));
         add(gtpatient);
         
         gtdoc= new JButton("Staff Log in (Doctor)");
-        gtdoc.setBounds(130, 370, 320, 70);
+        gtdoc.setBounds(130, 325, 320, 60);
         gtdoc.setFont(new Font("Western", Font.PLAIN, 20));
         add(gtdoc);
         
         gtappt = new JButton("See Appointment Dates");
-        gtappt.setBounds(130, 460, 320, 70);
+        gtappt.setBounds(130, 400, 320, 60);
         gtappt.setFont(new Font("Western", Font.PLAIN, 20));
         add(gtappt);
+        
+        // NEW: opens the screen to add, update, delete and search doctors
+        gtdocadmin = new JButton("Manage Doctors (Admin)");
+        gtdocadmin.setBounds(130, 475, 320, 60);
+        gtdocadmin.setFont(new Font("Western", Font.PLAIN, 20));
+        add(gtdocadmin);
         
         gtpatient.addActionListener(this);
         gtdoc.addActionListener(this);
         gtappt.addActionListener(this);
+        gtdocadmin.addActionListener(this);
     }
 
     @Override
@@ -132,6 +139,10 @@ public class HospitalSysApp extends JFrame implements ActionListener{
             hospitalmanagementsystem.GUI.Appointmenthomepage appt = new hospitalmanagementsystem.GUI.Appointmenthomepage();
             this.setVisible(false);
             appt.setVisible(true);
+        }
+        else if (e.getSource() == gtdocadmin) {
+            new hospitalmanagementsystem.GUI.Doctortab(true);   // doctor log-in first; it then opens DoctorAdminTab
+            this.setVisible(false);
         }
     }
 }

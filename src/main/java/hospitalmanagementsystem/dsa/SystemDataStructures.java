@@ -15,6 +15,8 @@ public class SystemDataStructures {
     private static SystemDataStructures instance;
 
     private final AppointmentPriorityQueue appointments = new AppointmentPriorityQueue(); // custom heap
+    // WAITING appointments only (same as what the database getAll() returns).
+    // Finished visits are read from the database (getCompleted / getByPatientId) for reports.
     private final List<Appointments> history = new ArrayList<>();
     private final PatientBST patientBST = new PatientBST();               // patients sorted by ID
     private final PatientHashTable patientHash = new PatientHashTable();  // quick patient verification
@@ -38,7 +40,7 @@ public class SystemDataStructures {
         for (Patient p : patientDAO.getAll()) {
             if (patientBST.insert(p)) patientHash.put(p.getId(), p);
         }
-        for (Appointments a : appointmentDAO.getAll()) {
+        for (Appointments a : appointmentDAO.getAll()) {   // getAll() = WAITING only
             appointments.addAppointment(a);
             history.add(a);
             Patient p = patientOf(a);
@@ -55,6 +57,20 @@ public class SystemDataStructures {
         }
     }
 
+    // Finds the copy of an appointment that this class holds, by its database ID.
+    // (GUI screens often load their own copies, so == / equals would not match.)
+    private Appointments findAppointment(Appointments a) {
+        if (a == null) return null;
+        if (a.getAppointmentId() > 0) {
+            for (Appointments x : history) {
+                if (x.getAppointmentId() == a.getAppointmentId()) return x;
+            }
+        }
+        return history.contains(a) ? a : null;
+    }
+
+    // ---------------- patients ----------------
+
     // Quick verification: hash lookup, O(1) average
     public boolean verifyPatientExists(int id) {
         return patientHash.containsKey(id);
@@ -70,17 +86,69 @@ public class SystemDataStructures {
         return patientHash.put(p.getId(), p);
     }
 
-    // A patient who still has appointments cannot be removed
+    // NEW: edits a patient. The BST and hash table hold the SAME Patient object and the ID
+    // never changes, so changing the object keeps both structures correct.
+    public boolean updatePatient(int id, String name, int age, String gender, String medicalHistory) {
+        Patient p = patientHash.get(id);
+        if (p == null || name == null || name.trim().isEmpty() || age <= 0 || age > 120) return false;
+
+        String oldName = p.getName(), oldGender = p.getGender(), oldHistory = p.getMedicalHistory();
+        int oldAge = p.getAge();
+
+        p.setName(name.trim());
+        p.setAge(age);
+        p.setGender(gender);
+        p.setMedicalHistory(medicalHistory);
+
+        // save the patient row, then the copies of the details stored in appointment rows
+        if (patientDAO.update(p) && appointmentDAO.updatePatientDetails(id, p.getName(), age, gender)) {
+            for (Appointments a : p.getAppointments()) {
+                a.setPatientName(p.getName());
+                a.setPatientAge(age);
+                a.setPatientGender(gender);
+            }
+            return true;
+        }
+
+        // database failed: undo so memory and database stay the same
+        p.setName(oldName);
+        p.setAge(oldAge);
+        p.setGender(oldGender);
+        p.setMedicalHistory(oldHistory);
+        patientDAO.update(p);
+        return false;
+    }
+
+    // NEW: finds patients whose name contains the keyword (scan of the BST's sorted list)
+    public List<Patient> searchPatientsByName(String keyword) {
+        List<Patient> result = new ArrayList<>();
+        if (keyword == null || keyword.trim().isEmpty()) return result;
+        String k = keyword.trim().toLowerCase();
+        for (Patient p : patientBST.inOrder()) {
+            if (p.getName() != null && p.getName().toLowerCase().contains(k)) result.add(p);
+        }
+        return result;
+    }
+
+    // A patient who still has appointments (waiting OR finished) cannot be removed
     public boolean removePatient(int id) {
         Patient p = patientHash.get(id);
-        if (p == null || !p.getAppointments().isEmpty() || !patientDAO.delete(id)) return false;
+        if (p == null || !p.getAppointments().isEmpty()
+                || !appointmentDAO.getByPatientId(id).isEmpty()
+                || !patientDAO.delete(id)) return false;
         patientHash.remove(id);
         return patientBST.remove(id);
     }
 
+    // ---------------- appointments ----------------
+
     public boolean addAppointment(Appointments a, Patient p, Doctor d) {
         Patient registered = (a == null) ? null : patientOf(a);
-        if (registered == null || !appointmentDAO.insert(a)) return false;
+        if (registered == null) return false;
+
+        if (d != null) a.setDoctorId(d.getId());       // CHANGED: link to the doctor BEFORE saving
+        if (!appointmentDAO.insert(a)) return false;
+
         appointments.addAppointment(a);
         history.add(a);
         registered.getAppointments().add(a);
@@ -88,18 +156,48 @@ public class SystemDataStructures {
         return true;
     }
 
+    // CHANGED: finds the appointment by ID so it is really removed from the heap, the list
+    // and the patient, even when the GUI passes its own copy
     public boolean removeAppointment(Appointments a) {
-        if (a == null || (a.getAppointmentId() > 0 && !appointmentDAO.delete(a.getAppointmentId()))) return false;
-        appointments.removeAppointment(a);
-        history.remove(a);
-        Patient p = patientOf(a);
-        if (p != null) p.getAppointments().remove(a);
+        if (a == null) return false;
+        if (a.getAppointmentId() > 0 && !appointmentDAO.delete(a.getAppointmentId())) return false;
+
+        Appointments mine = findAppointment(a);
+        Appointments target = (mine != null) ? mine : a;
+        appointments.removeAppointment(target);
+        history.remove(target);
+        Patient p = patientOf(target);
+        if (p != null) p.getAppointments().remove(target);
         return true;
     }
 
-    public Appointments processNextAppointment() {
-        return appointments.processNextAppointment();
+    // CHANGED: takes the most urgent waiting appointment, saves it as DONE with the doctor's
+    // treatment notes, and removes it from the queue. If the database fails, it goes back
+    // into the queue.
+    public Appointments processNextAppointment(String treatment) {
+        Appointments a = appointments.processNextAppointment();
+        if (a == null) return null;
+
+        String notes = (treatment == null) ? "" : treatment.trim();
+        if (a.getAppointmentId() > 0 && !appointmentDAO.markDone(a.getAppointmentId(), notes)) {
+            appointments.addAppointment(a);
+            return null;
+        }
+
+        a.setStatus(Appointments.STATUS_DONE);
+        a.setTreatment(notes);
+        history.remove(a);
+        Patient p = patientOf(a);
+        if (p != null) p.getAppointments().remove(a);
+        return a;
     }
+
+    // Kept for existing callers
+    public Appointments processNextAppointment() {
+        return processNextAppointment("");
+    }
+
+    // ---------------- lists and reports ----------------
 
     public List<Appointments> getAppointmentHistory() {
         return new ArrayList<>(history);
@@ -109,7 +207,19 @@ public class SystemDataStructures {
         return appointments.getAllAppointments();
     }
 
-    // Kept for existing callers: java.util copy of the queue
+    // NEW: every visit of one patient, waiting and finished (patient visit report)
+    public List<Appointments> getVisitsOf(int patientId) {
+        return appointmentDAO.getByPatientId(patientId);
+    }
+
+    // NEW: finished visits with the treatment given (treatment report)
+    public List<Appointments> getCompletedTreatments() {
+        return appointmentDAO.getCompleted();
+    }
+
+    /** @deprecated builds a java.util copy, not your own heap. Use getAppointmentsInPriorityOrder()
+     *  and delete this once no class calls it. */
+    @Deprecated
     public PriorityQueue<Appointments> getAppointmentPriorityQueue() {
         return new PriorityQueue<>(appointments.getAllAppointments());
     }
