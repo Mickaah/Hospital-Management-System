@@ -46,6 +46,7 @@ public class Doctorhomepage extends JFrame implements ActionListener {
     // Opens the home page for the doctor who logged in
     Doctorhomepage(Doctor doctor) {
         this.doctor = doctor;
+        setTitle("Doctor's Homepage - Manage your patients here");
         setSize(870, 500);
         setLayout(null);
         setVisible(true);
@@ -75,6 +76,7 @@ public class Doctorhomepage extends JFrame implements ActionListener {
         backgroundPanel.setLayout(null);
         backgroundPanel.setBackground(new Color(153, 197, 144));
         setContentPane(backgroundPanel);
+        
         image = new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png");
         Image scaledImage = image.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
         setIconImage(scaledImage);
