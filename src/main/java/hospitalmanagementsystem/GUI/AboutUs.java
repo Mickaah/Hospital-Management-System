@@ -1,4 +1,6 @@
 package hospitalmanagementsystem.GUI;
+
+import hospitalmanagementsystem.util.ResourceLoader;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.GradientPaint;
@@ -53,7 +55,7 @@ public class AboutUs extends JFrame implements ActionListener{
         setContentPane(backgroundPanel);
         
         //image adjustments 
-        image = new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png");
+        image = ResourceLoader.getLogoIcon();
         Image scaledImage = image.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
         hoslogo = new JLabel(new ImageIcon(scaledImage));
         hoslogo.setBounds(240, 10, 120, 120); 

@@ -1,1 +1,6 @@
 /target/
+*.log
+.env
+.env.*
+config.properties
+database.properties

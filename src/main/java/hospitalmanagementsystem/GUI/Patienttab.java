@@ -1,5 +1,7 @@
 package hospitalmanagementsystem.GUI;
 
+import hospitalmanagementsystem.util.ResourceLoader;
+
 import hospitalmanagementsystem.database.AppointmentDAO;
 import hospitalmanagementsystem.dsa.SystemDataStructures;
 import hospitalmanagementsystem.logic.AppointmentManager;
@@ -53,7 +55,7 @@ public class Patienttab extends JFrame implements ActionListener {
         setSize(870, 520);
         panel.setBackground(new Color(153, 197, 144));
         setContentPane(panel);
-        setIconImage(new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png")
+        setIconImage(ResourceLoader.getLogoIcon()
                 .getImage().getScaledInstance(120, 120, java.awt.Image.SCALE_SMOOTH));
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
@@ -354,6 +356,7 @@ public class Patienttab extends JFrame implements ActionListener {
 
         // New patient: pick an ID that is not used yet (hash lookup) and register them
         Patient patient = existing;
+        boolean newlyRegistered = false;
         if (patient == null) {
             int id;
             do {
@@ -364,6 +367,7 @@ public class Patienttab extends JFrame implements ActionListener {
                 msg("Could not save the patient to the database.");
                 return;
             }
+            newlyRegistered = true;
         }
 
         Appointments appt = new Appointments(name, age, gender, String.valueOf(patient.getId()),
@@ -373,6 +377,11 @@ public class Patienttab extends JFrame implements ActionListener {
 
         // Saves to MySQL (with the doctor's ID), adds to the queue, links the patient, assigns the doctor
         if (!sds.addAppointment(appt, patient, selected)) {
+            // Avoid leaving an unused patient record behind when a brand-new
+            // patient's first appointment could not be saved.
+            if (newlyRegistered) {
+                sds.removePatient(patient.getId());
+            }
             msg("Failed to save the appointment to the MySQL database.");
             return;
         }

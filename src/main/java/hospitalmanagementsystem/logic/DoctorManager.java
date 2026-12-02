@@ -1,17 +1,19 @@
 package hospitalmanagementsystem.logic;
 
 import hospitalmanagementsystem.database.AppointmentDAO;
-import hospitalmanagementsystem.database.DataBaseConnection;
 import hospitalmanagementsystem.database.DoctorDAO;
 import hospitalmanagementsystem.model.Appointments;
 import hospitalmanagementsystem.model.Doctor;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.sql.*;
+import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class DoctorManager {
 
+    private static final Logger LOGGER = Logger.getLogger(DoctorManager.class.getName());
     private static DoctorManager instance;
 
     private final ArrayList<Doctor> doctorList = new ArrayList<>();
@@ -30,38 +32,32 @@ public class DoctorManager {
     }
 
     // Load doctors from the accounts table
-    private void loadDoc() {
-        doctorList.clear();
-
-        String sql = "SELECT * FROM accounts";
-
-        try (Connection conn = DataBaseConnection.getConnection()) {
-
-            if (conn == null) {
-                throw new SQLException("Database connection failed.");
-            }
-
-            try (PreparedStatement ps = conn.prepareStatement(sql);
-                 ResultSet rs = ps.executeQuery()) {
-
-                while (rs.next()) {
-                    doctorList.add(new Doctor(
-                        rs.getInt("id"),
-                        rs.getString("NAME"),
-                        rs.getString("SPEC"),
-                        rs.getString("USERNAME"),
-                        rs.getString("PASSWORD")
-                    ));
-                }
-            }
-
-            System.out.println("Doctors loaded: " + doctorList.size());
-
+    private synchronized void loadDoc() {
+        try {
+            // Load into a temporary list first. If MySQL fails, keep the current
+            // in-memory list instead of clearing all doctors from the application.
+            List<Doctor> loadedDoctors = doctorDAO.getAll();
+            doctorList.clear();
+            doctorList.addAll(loadedDoctors);
+            rebuildAssignments();
+            LOGGER.info("Doctors loaded: " + doctorList.size());
         } catch (SQLException e) {
-            System.err.println("Failed to load doctors: " + e.getMessage());
+            LOGGER.log(Level.SEVERE, "Failed to load doctor accounts. Existing in-memory data was preserved.", e);
         }
+    }
 
-        rebuildAssignments();
+    /** Refreshes the cached doctor list from MySQL. */
+    public synchronized boolean reloadDoctors() {
+        try {
+            List<Doctor> loadedDoctors = doctorDAO.getAll();
+            doctorList.clear();
+            doctorList.addAll(loadedDoctors);
+            rebuildAssignments();
+            return true;
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not refresh doctor accounts.", e);
+            return false;
+        }
     }
 
     // Rebuild doctor-patient assignments from waiting appointments
@@ -90,10 +86,9 @@ public class DoctorManager {
                     doctor.assignPatient(patientId);
 
                 } catch (NumberFormatException e) {
-                    System.err.println(
-                        "Invalid patient ID: " +
-                        appointment.getPatientId()
-                    );
+                    LOGGER.log(Level.WARNING,
+                            "Invalid patient ID in appointment: {0}",
+                            appointment.getPatientId());
                 }
             }
         }
@@ -131,7 +126,8 @@ public class DoctorManager {
         if (isBlank(name) ||
             isBlank(specialty) ||
             isBlank(username) ||
-            isBlank(password)) {
+            isBlank(password) ||
+            password.length() < 8) {
 
             return null;
         }
@@ -140,15 +136,22 @@ public class DoctorManager {
         specialty = specialty.trim();
         username = username.trim();
 
+        if (name.length() > 100 || specialty.length() > 100 || username.length() > 50) {
+            return null;
+        }
+
         if (doctorDAO.usernameExists(username)) {
             return null;
         }
 
-        int id = doctorDAO.insert(
+        // Generate the hash once so the database row and in-memory model use
+        // exactly the same salted PBKDF2 value.
+        String passwordHash = DoctorDAO.hashPassword(password);
+        int id = doctorDAO.insertHashed(
             name,
             specialty,
             username,
-            password
+            passwordHash
         );
 
         if (id <= 0) {
@@ -160,7 +163,8 @@ public class DoctorManager {
             name,
             specialty,
             username,
-            password
+            passwordHash,
+            "DOCTOR"
         );
 
         doctorList.add(doctor);
@@ -198,20 +202,40 @@ public class DoctorManager {
     }
 
     // Doctor login
-    public Doctor login(String username, String password) {
-
+    public synchronized Doctor login(String username, String password) {
         if (isBlank(username) || isBlank(password)) {
             return null;
         }
 
-        for (Doctor doctor : doctorList) {
-
-            if (doctor.checkLogin(username.trim(), password)) {
-                return doctor;
+        try {
+            // Authenticate against MySQL, not a possibly stale in-memory copy.
+            // Legacy plain-text and SHA-256 passwords are upgraded after login.
+            Doctor authenticated = doctorDAO.authenticate(username.trim(), password);
+            if (authenticated == null) {
+                return null;
             }
-        }
 
-        return null;
+            if ("ADMIN".equalsIgnoreCase(authenticated.getRole())) {
+                return authenticated;
+            }
+
+            for (int i = 0; i < doctorList.size(); i++) {
+                if (doctorList.get(i).getId() == authenticated.getId()) {
+                    for (Integer patientId : doctorList.get(i).getAssignedPatientIds()) {
+                        authenticated.assignPatient(patientId);
+                    }
+                    doctorList.set(i, authenticated);
+                    return authenticated;
+                }
+            }
+
+            doctorList.add(authenticated);
+            return authenticated;
+
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Doctor login could not reach the database.", e);
+            return null;
+        }
     }
 
     // Search doctor by ID
@@ -291,50 +315,16 @@ public class DoctorManager {
         return matchedDoctors;
     }
 
-    // Remove doctor from database and memory
-    public boolean removeDoctor(int id) {
-
+    // Remove a doctor only when no appointment history references the account.
+    // DoctorDAO performs this check against every appointment status.
+    public synchronized boolean removeDoctor(int id) {
         Doctor doctor = searchDoctor(id);
-
-        if (doctor == null) {
-            return false;
-        }
-
-        // Check waiting appointments
-        List<Appointments> appointments = appointmentDAO.getAll();
-
-        if (appointments != null) {
-
-            for (Appointments appointment : appointments) {
-
-                if (appointment.getDoctorId() == id) {
-                    System.out.println(
-                        "Cannot delete doctor with waiting appointments."
-                    );
-
-                    return false;
-                }
-            }
-        }
-
-        // Prevent deletion if patients are still assigned
-        if (!doctor.getAssignedPatientIds().isEmpty()) {
-
-            System.out.println(
-                "Cannot delete doctor with assigned patients."
-            );
-
-            return false;
-        }
-
-        if (!doctorDAO.delete(id)) {
+        if (doctor == null || !doctorDAO.delete(id)) {
             return false;
         }
 
         doctorList.remove(doctor);
-
-        System.out.println("Doctor deleted successfully.");
-
+        LOGGER.info("Doctor deleted successfully: ID " + id);
         return true;
     }
 
