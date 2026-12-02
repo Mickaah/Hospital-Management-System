@@ -161,7 +161,7 @@ public class DoctorAdminTab extends JFrame implements ActionListener {
             Doctor d = mgr.registerDoctor(nameF.getText(), specF.getText(),
                     userF.getText(), new String(passF.getPassword()));
             if (d == null) {
-                msg("Could not add the doctor.\nFill in every field and use a username that is not taken.");
+                msg("Could not add the doctor.\nFill in every field, use a unique username, and enter a password with at least 8 characters.");
                 return;
             }
             clearFields();
@@ -189,7 +189,7 @@ public class DoctorAdminTab extends JFrame implements ActionListener {
                 return;
             }
             if (!mgr.removeDoctor(d.getId())) {
-                msg("Could not delete the doctor.\nA doctor with waiting appointments cannot be removed.");
+                msg("Could not delete the doctor.\nA doctor with appointment history cannot be removed.");
                 return;
             }
             clearFields();

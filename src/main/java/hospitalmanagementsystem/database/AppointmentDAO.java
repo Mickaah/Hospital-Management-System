@@ -8,8 +8,12 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class AppointmentDAO {
+
+    private static final Logger LOGGER = Logger.getLogger(AppointmentDAO.class.getName());
 
     public static String resolveSpecialty(Appointments a) {
         if (a == null) {
@@ -43,7 +47,7 @@ public class AppointmentDAO {
                 return false;
             }
         } catch (NumberFormatException e) {
-            System.err.println("Invalid patient ID.");
+            LOGGER.log(Level.WARNING, "Invalid patient ID supplied for appointment.", e);
             return false;
         }
 
@@ -79,13 +83,21 @@ public class AppointmentDAO {
                 return true;
             }
         } catch (SQLException e) {
-            System.err.println("Could not save appointment: " + e.getMessage());
+            LOGGER.log(Level.SEVERE, "Could not save appointment.", e);
         }
         return false;
     }
 
     public List<Appointments> getAll() {
         return queryAppointments(
+                "SELECT * FROM appointments WHERE status IS NULL OR status <> ? ORDER BY appointment_id ASC",
+                ps -> ps.setString(1, Appointments.STATUS_DONE)
+        );
+    }
+
+    /** Strict version for startup synchronization; SQL failure is not confused with an empty queue. */
+    public List<Appointments> getAllStrict() throws SQLException {
+        return queryAppointmentsStrict(
                 "SELECT * FROM appointments WHERE status IS NULL OR status <> ? ORDER BY appointment_id ASC",
                 ps -> ps.setString(1, Appointments.STATUS_DONE)
         );
@@ -118,16 +130,23 @@ public class AppointmentDAO {
     }
 
     public boolean updatePatientDetails(int patientId, String name, int age, String gender) {
-        if (patientId <= 0) {
+        if (patientId <= 0 || name == null || name.trim().isEmpty() || age <= 0 || age > 120) {
             return false;
         }
         String sql = "UPDATE appointments SET patient_name = ?, patient_age = ?, patient_gender = ? WHERE patient_id = ?";
-        return runUpdate(sql, "Could not update appointment patient details: ", ps -> {
-            ps.setString(1, name == null ? "" : name.trim());
+        try (Connection conn = DataBaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, name.trim());
             ps.setInt(2, age);
             ps.setString(3, gender);
             ps.setInt(4, patientId);
-        });
+            // Updating zero appointment rows is still a successful operation.
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not update appointment patient details.", e);
+            return false;
+        }
     }
 
     public boolean delete(int appointmentId) {
@@ -144,7 +163,7 @@ public class AppointmentDAO {
             binder.bind(ps);
             return ps.executeUpdate() > 0;
         } catch (SQLException e) {
-            System.err.println(errorPrefix + e.getMessage());
+            LOGGER.log(Level.SEVERE, errorPrefix, e);
             return false;
         }
     }
@@ -165,7 +184,22 @@ public class AppointmentDAO {
                 }
             }
         } catch (SQLException e) {
-            System.err.println("Could not load appointments: " + e.getMessage());
+            LOGGER.log(Level.SEVERE, "Could not load appointments.", e);
+        }
+        return list;
+    }
+
+    private List<Appointments> queryAppointmentsStrict(String sql, StatementBinder binder)
+            throws SQLException {
+        List<Appointments> list = new ArrayList<>();
+        try (Connection conn = DataBaseConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql)) {
+            binder.bind(ps);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    list.add(mapRow(rs));
+                }
+            }
         }
         return list;
     }

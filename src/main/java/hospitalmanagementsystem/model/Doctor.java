@@ -1,6 +1,6 @@
 package hospitalmanagementsystem.model;
 
-import hospitalmanagementsystem.database.DoctorDAO;
+import hospitalmanagementsystem.database.PasswordHasher;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,6 +11,7 @@ public class Doctor {
     private String SPEC;
     private String USERNAME;
     private String PASSWORD;
+    private String ROLE;
 
     private List<Integer> assignedPatientIds;
 
@@ -27,10 +28,16 @@ public class Doctor {
     public Doctor(int id, String NAME, String SPEC,
             String USERNAME, String PASSWORD) {
 
-        this(id, NAME, SPEC);
+        this(id, NAME, SPEC, USERNAME, PASSWORD, "DOCTOR");
+    }
 
+    // Creates an account with an explicit access role.
+    public Doctor(int id, String NAME, String SPEC,
+            String USERNAME, String PASSWORD, String ROLE) {
+        this(id, NAME, SPEC);
         this.USERNAME = USERNAME;
         this.PASSWORD = PASSWORD;
+        this.ROLE = (ROLE == null || ROLE.isBlank()) ? "DOCTOR" : ROLE;
     }
 
     // Gets doctor information
@@ -50,6 +57,10 @@ public class Doctor {
         return USERNAME;
     }
 
+    public String getRole() {
+        return ROLE == null ? "DOCTOR" : ROLE;
+    }
+
     // Changes doctor information (needed for the "update doctor" feature)
     public void setId(int id) {
         this.id = id;
@@ -67,6 +78,10 @@ public class Doctor {
         this.USERNAME = username;
     }
 
+    public void setRole(String role) {
+        this.ROLE = role;
+    }
+
     public void setPassword(String password) {
         this.PASSWORD = password;
     }
@@ -76,9 +91,8 @@ public class Doctor {
         if (USERNAME == null || PASSWORD == null || user == null || pass == null) {
             return false;
         }
-        String hashedInput = DoctorDAO.hashPassword(pass);
         return USERNAME.equals(user.trim())
-                && (PASSWORD.equals(hashedInput) || PASSWORD.equals(pass));
+                && PasswordHasher.verify(pass, PASSWORD);
     }
 
     // Assigns a patient to the doctor

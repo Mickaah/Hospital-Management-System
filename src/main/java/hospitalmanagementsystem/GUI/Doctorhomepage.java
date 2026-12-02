@@ -4,6 +4,8 @@
  */
 package hospitalmanagementsystem.GUI;
 
+import hospitalmanagementsystem.util.ResourceLoader;
+
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
@@ -80,7 +82,7 @@ public class Doctorhomepage extends JFrame implements ActionListener {
         backgroundPanel.setBackground(new Color(153, 197, 144));
         setContentPane(backgroundPanel);
         
-        image = new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png");
+        image = ResourceLoader.getLogoIcon();
         Image scaledImage = image.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
         setIconImage(scaledImage);
         this.setLocationRelativeTo(null);

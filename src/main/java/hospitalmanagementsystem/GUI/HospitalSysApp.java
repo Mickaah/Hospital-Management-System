@@ -19,6 +19,8 @@ DoA = Date of Appointment
 
 package hospitalmanagementsystem.GUI;
 
+import hospitalmanagementsystem.util.ResourceLoader;
+
 import hospitalmanagementsystem.database.AppointmentDAO;
 import hospitalmanagementsystem.dsa.SystemDataStructures;
 import hospitalmanagementsystem.logic.DoctorManager;
@@ -83,7 +85,7 @@ public class HospitalSysApp extends JFrame implements ActionListener {
         setContentPane(backgroundPanel);
 
         // logo (also used as the taskbar icon)
-        ImageIcon image = new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png");
+        ImageIcon image = ResourceLoader.getLogoIcon();
         Image logo = image.getImage();
         setIconImage(logo.getScaledInstance(120, 120, Image.SCALE_SMOOTH));
 

@@ -1,107 +1,115 @@
 package hospitalmanagementsystem.database;
 
 import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-public class DataBaseConnection {
+public final class DataBaseConnection {
 
-    private static final String URL = "jdbc:mysql://localhost:3306/Hospital_db?useSSL=false&serverTimezone=UTC";
-    private static final String USER = "root";
-    private static final String PASSWORD = "";
+    private static final Logger LOGGER = Logger.getLogger(DataBaseConnection.class.getName());
+    private static final String[] REQUIRED_TABLES = {"accounts", "patients", "appointments"};
 
-    private static volatile boolean initialized = false;
-
-    public static Connection getConnection() throws SQLException {
-        if (!initialized) {
-            initialize();
-        }
-        return DriverManager.getConnection(URL, USER, PASSWORD);
+    private DataBaseConnection() {
     }
 
-    public static synchronized boolean initialize() {
-        if (initialized) {
-            return true;
-        }
+    /** Opens a new connection. The caller must close it with try-with-resources. */
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(
+                DatabaseConfig.getUrl(),
+                DatabaseConfig.getUser(),
+                DatabaseConfig.getPassword()
+        );
+    }
 
-        String accounts = "CREATE TABLE IF NOT EXISTS accounts ("
-                + "id INT AUTO_INCREMENT PRIMARY KEY, "
-                + "NAME VARCHAR(100) NOT NULL, "
-                + "SPEC VARCHAR(100) NOT NULL, "
-                + "USERNAME VARCHAR(50) NOT NULL UNIQUE, "
-                + "PASSWORD VARCHAR(64) NOT NULL)";
+    /**
+     * Checks that MySQL is reachable and that the imported database contains
+     * the tables this application requires. It deliberately does not create,
+     * alter, or delete tables automatically.
+     */
+    public static boolean initialize() {
+        try (Connection connection = getConnection()) {
+            DatabaseMetaData metadata = connection.getMetaData();
+            List<String> missingTables = new ArrayList<>();
 
-        String patients = "CREATE TABLE IF NOT EXISTS patients ("
-                + "id INT AUTO_INCREMENT PRIMARY KEY, "
-                + "name VARCHAR(100) NOT NULL, "
-                + "age INT DEFAULT NULL, "
-                + "gender VARCHAR(20), "
-                + "medical_history TEXT)";
+            for (String requiredTable : REQUIRED_TABLES) {
+                if (!tableExists(metadata, connection.getCatalog(), requiredTable)) {
+                    missingTables.add(requiredTable);
+                }
+            }
 
-        String appointments = "CREATE TABLE IF NOT EXISTS appointments ("
-                + "appointment_id INT AUTO_INCREMENT PRIMARY KEY, "
-                + "patient_id INT NOT NULL, "
-                + "patient_name VARCHAR(100), "
-                + "patient_age INT, "
-                + "patient_gender VARCHAR(20), "
-                + "doctor_id INT DEFAULT 0, "
-                + "doctor_name VARCHAR(100), "
-                + "specialty VARCHAR(100), "
-                + "medical_history TEXT, "
-                + "concern TEXT, "
-                + "appointment_date VARCHAR(50), "
-                + "urgency_level VARCHAR(50), "
-                + "status VARCHAR(20) DEFAULT 'WAITING', "
-                + "treatment TEXT)";
+            if (!missingTables.isEmpty()) {
+                LOGGER.severe("Missing database tables: " + String.join(", ", missingTables)
+                        + ". Import database/01_admin.sql or check the configured database name.");
+                return false;
+            }
 
-        try (Connection conn = DriverManager.getConnection(URL, USER, PASSWORD);
-             Statement st = conn.createStatement()) {
+            int passwordColumnSize = getColumnSize(metadata, connection.getCatalog(), "accounts", "PASSWORD");
+            if (!columnExists(metadata, connection.getCatalog(), "accounts", "ROLE")
+                    || passwordColumnSize < 128) {
+                LOGGER.severe("The accounts table is using an older schema. Run database/02_upgrade_existing_database.sql first.");
+                return false;
+            }
 
-            st.execute(accounts);
-            st.execute(patients);
-            st.execute(appointments);
-
-            addColumnIfMissing(conn, st, "appointments", "doctor_id", "INT DEFAULT 0");
-            addColumnIfMissing(conn, st, "appointments", "status", "VARCHAR(20) DEFAULT 'WAITING'");
-            addColumnIfMissing(conn, st, "appointments", "treatment", "TEXT");
-
-            addIndexIfMissing(conn, st, "appointments", "idx_appt_patient", "patient_id");
-            addIndexIfMissing(conn, st, "appointments", "idx_appt_doctor", "doctor_id");
-            addIndexIfMissing(conn, st, "appointments", "idx_appt_status", "status");
-
-            initialized = true;
-            System.out.println("Connected to 'doctor_accs' database successfully!");
-            System.out.println("Tables initialized successfully!");
+            LOGGER.info("Database connection, tables, and required account columns verified.");
             return true;
 
         } catch (SQLException e) {
-            initialized = false;
-            System.err.println("Database initialization failed: " + e.getMessage());
+            LOGGER.log(Level.SEVERE,
+                    "Database check failed. Check the MySQL service, database name, username, and password.", e);
             return false;
         }
     }
 
-    private static void addColumnIfMissing(Connection conn, Statement st, String table,
-            String column, String definition) throws SQLException {
-        try (ResultSet rs = conn.getMetaData().getColumns(conn.getCatalog(), null, table, column)) {
-            if (rs.next()) {
-                return;
-            }
-        }
-        st.execute("ALTER TABLE " + table + " ADD COLUMN " + column + " " + definition);
-    }
-
-    private static void addIndexIfMissing(Connection conn, Statement st, String table,
-            String indexName, String column) throws SQLException {
-        try (ResultSet rs = conn.getMetaData().getIndexInfo(conn.getCatalog(), null, table, false, false)) {
-            while (rs.next()) {
-                if (indexName.equalsIgnoreCase(rs.getString("INDEX_NAME"))) {
-                    return;
+    private static boolean columnExists(DatabaseMetaData metadata, String catalog,
+            String tableName, String columnName) throws SQLException {
+        try (ResultSet columns = metadata.getColumns(catalog, null, "%", "%")) {
+            while (columns.next()) {
+                String foundTable = columns.getString("TABLE_NAME");
+                String foundColumn = columns.getString("COLUMN_NAME");
+                if (foundTable != null && foundColumn != null
+                        && foundTable.equalsIgnoreCase(tableName)
+                        && foundColumn.equalsIgnoreCase(columnName)) {
+                    return true;
                 }
             }
         }
-        st.execute("CREATE INDEX " + indexName + " ON " + table + " (" + column + ")");
+        return false;
+    }
+
+    private static int getColumnSize(DatabaseMetaData metadata, String catalog,
+            String tableName, String columnName) throws SQLException {
+        try (ResultSet columns = metadata.getColumns(catalog, null, "%", "%")) {
+            while (columns.next()) {
+                String foundTable = columns.getString("TABLE_NAME");
+                String foundColumn = columns.getString("COLUMN_NAME");
+                if (foundTable != null && foundColumn != null
+                        && foundTable.equalsIgnoreCase(tableName)
+                        && foundColumn.equalsIgnoreCase(columnName)) {
+                    return columns.getInt("COLUMN_SIZE");
+                }
+            }
+        }
+        return 0;
+    }
+
+    private static boolean tableExists(DatabaseMetaData metadata, String catalog, String tableName)
+            throws SQLException {
+        try (ResultSet tables = metadata.getTables(catalog, null, "%", new String[]{"TABLE"})) {
+            while (tables.next()) {
+                String foundName = tables.getString("TABLE_NAME");
+                if (foundName != null && foundName.toLowerCase(Locale.ROOT)
+                        .equals(tableName.toLowerCase(Locale.ROOT))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 }

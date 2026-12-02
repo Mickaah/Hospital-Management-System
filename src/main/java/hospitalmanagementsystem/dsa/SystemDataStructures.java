@@ -9,10 +9,15 @@ import hospitalmanagementsystem.model.Patient;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.sql.SQLException;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 public class SystemDataStructures {
 
+    private static final Logger LOGGER = Logger.getLogger(SystemDataStructures.class.getName());
     private static SystemDataStructures instance;
+    private boolean loadedFromDatabase;
 
     private final AppointmentPriorityQueue appointments = new AppointmentPriorityQueue(); // custom heap
     // WAITING appointments only (same as what the database getAll() returns).
@@ -27,39 +32,63 @@ public class SystemDataStructures {
     public static synchronized SystemDataStructures getInstance() {
         if (instance == null) {
             instance = new SystemDataStructures();
+        }
+        // Retry on later calls if MySQL was unavailable during initial startup.
+        if (!instance.loadedFromDatabase) {
             instance.loadFromDatabase();
         }
         return instance;
     }
 
-    private void loadFromDatabase() {
-        if (!DataBaseConnection.initialize()) {
-            System.err.println("Cannot load system data.");
+    private synchronized void loadFromDatabase() {
+        if (loadedFromDatabase) {
             return;
         }
-        for (Patient p : patientDAO.getAll()) {
-            if (patientBST.insert(p)) {
-                patientHash.put(p.getId(), p);
-            }
+        if (!DataBaseConnection.initialize()) {
+            LOGGER.severe("Cannot load system data. Database initialization check failed.");
+            return;
         }
-        syncWaitingFromDatabase();
+        try {
+            // Read both datasets completely before mutating the in-memory structures.
+            List<Patient> loadedPatients = patientDAO.getAll();
+            List<Appointments> loadedAppointments = appointmentDAO.getAllStrict();
+
+            for (Patient patient : loadedPatients) {
+                if (patientBST.insert(patient)) {
+                    patientHash.put(patient.getId(), patient);
+                }
+            }
+            addWaitingAppointmentsToMemory(loadedAppointments);
+            loadedFromDatabase = true;
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not load database records. A later access will retry.", e);
+        }
     }
 
     // Loads any WAITING rows from MySQL that are not yet tracked in memory
-    public synchronized void syncWaitingFromDatabase() {
-        List<Appointments> dbWaiting = appointmentDAO.getAll();
-        if (dbWaiting == null) {
-            return;
+    public synchronized boolean syncWaitingFromDatabase() {
+        final List<Appointments> dbWaiting;
+        try {
+            dbWaiting = appointmentDAO.getAllStrict();
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE, "Could not synchronize appointments. A later access will retry.", e);
+            return false;
         }
-        for (Appointments a : dbWaiting) {
-            if (findAppointment(a) != null) {
+
+        addWaitingAppointmentsToMemory(dbWaiting);
+        return true;
+    }
+
+    private void addWaitingAppointmentsToMemory(List<Appointments> waitingAppointments) {
+        for (Appointments appointment : waitingAppointments) {
+            if (findAppointment(appointment) != null) {
                 continue;
             }
-            appointments.addAppointment(a);
-            history.add(a);
-            Patient p = patientOf(a);
-            if (p != null && !p.getAppointments().contains(a)) {
-                p.getAppointments().add(a);
+            appointments.addAppointment(appointment);
+            history.add(appointment);
+            Patient patient = patientOf(appointment);
+            if (patient != null && !patient.getAppointments().contains(appointment)) {
+                patient.getAppointments().add(appointment);
             }
         }
     }
@@ -125,37 +154,30 @@ public class SystemDataStructures {
 
     // Edits a patient. The BST and hash table hold the SAME Patient object and the ID
     // never changes, so changing the object keeps both structures correct.
-    public boolean updatePatient(int id, String name, int age, String gender, String medicalHistory) {
-        Patient p = patientHash.get(id);
-        if (p == null || name == null || name.trim().isEmpty() || age <= 0 || age > 120) {
+    public synchronized boolean updatePatient(int id, String name, int age, String gender, String medicalHistory) {
+        Patient patient = patientHash.get(id);
+        if (patient == null || name == null || name.trim().isEmpty() || age <= 0 || age > 120) {
             return false;
         }
 
-        String oldName = p.getName(), oldGender = p.getGender(), oldHistory = p.getMedicalHistory();
-        int oldAge = p.getAge();
-
-        p.setName(name.trim());
-        p.setAge(age);
-        p.setGender(gender);
-        p.setMedicalHistory(medicalHistory);
-
-        // Save the patient row, then the copies of the details stored in appointment rows
-        if (patientDAO.update(p) && appointmentDAO.updatePatientDetails(id, p.getName(), age, gender)) {
-            for (Appointments a : p.getAppointments()) {
-                a.setPatientName(p.getName());
-                a.setPatientAge(age);
-                a.setPatientGender(gender);
-            }
-            return true;
+        // Keep the database update atomic. In particular, updating the patient
+        // must still succeed when the patient has no appointment rows yet.
+        if (!patientDAO.updateWithAppointmentSnapshots(
+                id, name.trim(), age, gender, medicalHistory)) {
+            return false;
         }
 
-        // Database failed: undo so memory and database stay the same
-        p.setName(oldName);
-        p.setAge(oldAge);
-        p.setGender(oldGender);
-        p.setMedicalHistory(oldHistory);
-        patientDAO.update(p);
-        return false;
+        patient.setName(name.trim());
+        patient.setAge(age);
+        patient.setGender(gender);
+        patient.setMedicalHistory(medicalHistory);
+
+        for (Appointments appointment : patient.getAppointments()) {
+            appointment.setPatientName(patient.getName());
+            appointment.setPatientAge(age);
+            appointment.setPatientGender(gender);
+        }
+        return true;
     }
 
     // Finds patients whose name contains the keyword (scan of the BST's sorted list)

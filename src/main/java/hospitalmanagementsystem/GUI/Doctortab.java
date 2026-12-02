@@ -4,6 +4,8 @@
  */
 package hospitalmanagementsystem.GUI;
 
+import hospitalmanagementsystem.util.ResourceLoader;
+
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.event.ActionEvent;
@@ -85,15 +87,18 @@ public class Doctortab extends JFrame implements ActionListener{
         backgroundPanel.setLayout(null);
         backgroundPanel.setBackground(new Color(153, 197, 144));
         setContentPane(backgroundPanel);
-        image = new ImageIcon("src/main/java/hospitalmanagementsystem/GUI/Logo.png");
+        image = ResourceLoader.getLogoIcon();
         Image scaledImage = image.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
         setIconImage(scaledImage);
         this.setLocationRelativeTo(null);
         
-        txtTop = new JLabel(mode == MODE_BOOKING ? "Staff Log-In" : "Doctor Log-In");
-        txtTop.setBounds(350, 100, 280, 50);
-        txtTop.setFont(new Font("Western", Font.PLAIN, 36));
-        add(txtTop);
+        String loginTitle = mode == MODE_BOOKING ? "Staff Log-In"
+                : mode == MODE_ADMIN ? "Administrator Log-In" : "Doctor Log-In";
+        txtTop = new JLabel(loginTitle);
+txtTop.setBounds(150, 100, 600, 55);
+txtTop.setHorizontalAlignment(SwingConstants.CENTER);
+txtTop.setFont(new Font("Western", Font.PLAIN, 36));
+add(txtTop);
         
         logName = new JLabel("Username:");
         logName.setBounds(200, 200, 100, 20);
@@ -155,9 +160,17 @@ public class Doctortab extends JFrame implements ActionListener{
                 return;
             }
             
-            // Log-in for managing doctors goes to DoctorAdminTab instead of the home page
+            // Only accounts with the explicit ADMIN role may open doctor management.
             if (mode == MODE_ADMIN) {
-                new hospitalmanagementsystem.GUI.DoctorAdminTab();   // shows itself
+                if (!"ADMIN".equalsIgnoreCase(loggedIn.getRole())) {
+                    JOptionPane.showMessageDialog(this,
+                            "Access denied. Only an administrator account can manage doctors.",
+                            "Administrator Access Required",
+                            JOptionPane.ERROR_MESSAGE);
+                    txtPass.setText("");
+                    return;
+                }
+                new hospitalmanagementsystem.GUI.DoctorAdminTab();
                 this.setVisible(false);
                 return;
             }
