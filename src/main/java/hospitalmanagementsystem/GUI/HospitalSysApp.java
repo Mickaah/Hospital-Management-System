@@ -52,7 +52,7 @@ public class HospitalSysApp extends JFrame implements ActionListener {
     private static final Color DARK_GREEN = new Color(36, 94, 60);
     private static final Color CARD_BORDER = new Color(190, 215, 186);
 
-    private JButton gtpatient, gtdoc, gtappt, gtdocadmin, gtcheck;
+    private JButton gtpatient, gtdoc, gtappt, gtdocadmin, gtcheck, appinfo;
     private JTextField patientIdField;
     private JLabel clockLabel, patientsCount, waitingCount, doctorsCount;
     private JPanel backgroundPanel;
@@ -147,6 +147,10 @@ public class HospitalSysApp extends JFrame implements ActionListener {
         note.setFont(new Font("Arial", Font.PLAIN, 13));
         note.setForeground(new Color(80, 80, 80));
         patientCard.add(note);
+        
+        appinfo = flatButton("About Us", new Color(21, 101, 192));
+        appinfo.setBounds(22, 280, 150, 30);
+        patientCard.add(appinfo);
 
         // ---------- staff area (log-in required) ----------
         JPanel staffCard = areaCard(460, 230, 410, 320, "STAFF AREA", "Log-in required",
@@ -359,6 +363,11 @@ public class HospitalSysApp extends JFrame implements ActionListener {
         else if (e.getSource() == gtdocadmin) {
             new hospitalmanagementsystem.GUI.Doctortab(hospitalmanagementsystem.GUI.Doctortab.MODE_ADMIN);   // doctor log-in first; it then opens DoctorAdminTab
             this.setVisible(false);
+        }
+        else if (e.getSource() == appinfo){
+            hospitalmanagementsystem.GUI.AboutUs about = new hospitalmanagementsystem.GUI.AboutUs();
+            this.setVisible(false);
+            about.setVisible(true);
         }
     }
 }
