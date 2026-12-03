@@ -266,10 +266,10 @@ public class SystemDataStructures {
 
     // Marks a specific appointment DONE in MySQL (keeping the row for reports) and removes it from waiting structures
     public synchronized boolean completeAppointmentById(int appointmentId, String treatment) {
-        if (appointmentId <= 0) {
+        if (appointmentId <= 0 || treatment == null || treatment.trim().isEmpty()) {
             return false;
         }
-        String notes = (treatment == null) ? "" : treatment.trim();
+        String notes = treatment.trim();
         if (!appointmentDAO.markDone(appointmentId, notes)) {
             return false;
         }
@@ -292,12 +292,17 @@ public class SystemDataStructures {
     // treatment notes, and removes it from the queue. If the database fails, it goes back
     // into the queue.
     public synchronized Appointments processNextAppointment(String treatment) {
+        // Validate before removing anything from the priority queue.
+        if (treatment == null || treatment.trim().isEmpty()) {
+            return null;
+        }
+
+        String notes = treatment.trim();
         Appointments a = appointments.processNextAppointment();
         if (a == null) {
             return null;
         }
 
-        String notes = (treatment == null) ? "" : treatment.trim();
         if (a.getAppointmentId() > 0 && !appointmentDAO.markDone(a.getAppointmentId(), notes)) {
             appointments.addAppointment(a);
             return null;
@@ -313,9 +318,11 @@ public class SystemDataStructures {
         return a;
     }
 
-    // Kept for existing callers
+    // Kept for compatibility. A visit cannot be completed without treatment notes.
+    // Use processNextAppointment(String treatment) instead.
+    @Deprecated
     public Appointments processNextAppointment() {
-        return processNextAppointment("");
+        return null;
     }
 
     // ---------------- lists and reports ----------------
