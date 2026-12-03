@@ -23,6 +23,10 @@ import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 import javax.swing.text.JTextComponent;
 
+/**
+ *
+ * @author Mikeyks
+ */
 public class Patienttab extends JFrame implements ActionListener {
 
     private static final Font FONT = new Font("Arial", Font.BOLD, 14);
@@ -51,7 +55,7 @@ public class Patienttab extends JFrame implements ActionListener {
     private final JButton btnVerify = new JButton("Verify");
     private final JButton btnUpdate = new JButton("Update Patient");
     private final JButton btnSearch = new JButton("Find by Name");
-    private final JButton btnDeletePatient = new JButton("Delete Patient");
+    private final JButton btnDeletePatient = new JButton("Delete Patient Record");
 
     private final DefaultTableModel patres = new DefaultTableModel() {
         @Override
@@ -109,23 +113,23 @@ public class Patienttab extends JFrame implements ActionListener {
 
         // ---------- appointment information ----------
 
-        label("Patient ID:", 425, 14, 120);
-        put(patientIdF, 550, 14, 165, 24);
+        label("Patient ID:", 425, 14, 150);
+        put(patientIdF, 580, 14, 140, 24);
 
         patientIdF.setToolTipText(
             "Returning patient: enter the ID and click Verify. Leave blank for a new patient."
         );
 
-        place(btnVerify, 725, 12, 110, 28);
+        place(btnVerify, 730, 12, 115, 28);
 
-        label("See Doctor:", 425, 52, 120);
-        put(avaibdocs, 550, 52, 285, 24);
+        label("See Doctor:", 425, 52, 150);
+        put(avaibdocs, 580, 52, 265, 24);
 
-        label("Urgency Level:", 425, 87, 120);
-        put(urgencyBox, 550, 87, 285, 24);
+        label("Urgency Level:", 425, 87, 150);
+        put(urgencyBox, 580, 87, 265, 24);
 
-        label("Appointment Date:", 425, 122, 120);
-        put(apptschedF, 550, 122, 285, 24);
+        label("Appointment Date:", 425, 122, 150);
+        put(apptschedF, 580, 122, 265, 24);
 
         apptschedF.setToolTipText(
             "Format: YYYY-MM-DD (e.g. 2026-12-20)"
@@ -140,8 +144,8 @@ public class Patienttab extends JFrame implements ActionListener {
         label("Previous Medical History:", 10, 160, 410);
         put(new JScrollPane(medhistF), 10, 185, 410, 70);
 
-        label("Appointment Concern / Illness:", 425, 160, 410);
-        put(new JScrollPane(patillnessF), 425, 185, 410, 70);
+        label("Appointment Concern / Illness:", 425, 160, 420);
+        put(new JScrollPane(patillnessF), 425, 185, 420, 70);
 
         medhistF.setFont(FONT);
         patillnessF.setFont(FONT);
@@ -171,11 +175,11 @@ public class Patienttab extends JFrame implements ActionListener {
         // ---------- bottom buttons ----------
 
         place(btnSearch, 10, 420, 130, 40);
-        place(btnUpdate, 150, 420, 130, 40);
-        place(btnDeletePatient, 290, 420, 130, 40);
-        place(btnAdd, 430, 420, 130, 40);
-        place(btnRemove, 570, 420, 130, 40);
-        place(btnBack, 710, 420, 130, 40);
+        place(btnUpdate, 148, 420, 140, 40);
+        place(btnDeletePatient, 296, 420, 160, 40);
+        place(btnAdd, 464, 420, 100, 40);
+        place(btnRemove, 572, 420, 150, 40);
+        place(btnBack, 730, 420, 115, 40);
 
         for (JButton b : new JButton[]{
             btnAdd,
@@ -186,6 +190,7 @@ public class Patienttab extends JFrame implements ActionListener {
             btnSearch,
             btnDeletePatient
         }) {
+            b.setFont(new Font("Arial", Font.BOLD, 12));
             b.addActionListener(this);
         }
 
