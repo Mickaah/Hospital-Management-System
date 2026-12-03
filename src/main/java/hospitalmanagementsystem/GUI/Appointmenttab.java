@@ -297,8 +297,17 @@ public class Appointmenttab extends JFrame implements ActionListener {
                 return;
             }
 
+            String treatmentNotes = treatment.trim();
+            if (treatmentNotes.isEmpty()) {
+                JOptionPane.showMessageDialog(this,
+                        "Please enter the treatment / diagnosis notes. The visit was not completed.",
+                        "Treatment Notes Required",
+                        JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+
             // Saves the treatment and marks the visit DONE in MySQL (the row is kept as history)
-            if (mgr.completeAppointment(next.getAppointmentId(), treatment)) {
+            if (mgr.completeAppointment(next.getAppointmentId(), treatmentNotes)) {
                 refreshTableData();
                 JOptionPane.showMessageDialog(this, "Visit completed and saved to the patient's history.");
             } else {

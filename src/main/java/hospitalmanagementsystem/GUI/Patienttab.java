@@ -50,7 +50,8 @@ public class Patienttab extends JFrame implements ActionListener {
     private final JTextArea medhistF = new JTextArea();
 
     private final JButton btnBack = new JButton("Back");
-    private final JButton btnAdd = new JButton("Add");
+    private final JButton btnAdd = new JButton("Book Appointment");
+    private final JButton btnRegisterPatient = new JButton("Register Patient");
     private final JButton btnRemove = new JButton("Remove Appt.");
     private final JButton btnVerify = new JButton("Verify");
     private final JButton btnUpdate = new JButton("Update Patient");
@@ -170,19 +171,44 @@ public class Patienttab extends JFrame implements ActionListener {
         tab.getTableHeader().setBackground(Color.decode("#bdfdc5"));
         tab.getTableHeader().setForeground(Color.BLACK);
 
-        place(new JScrollPane(tab), 10, 275, 835, 130);
+        place(new JScrollPane(tab), 10, 265, 835, 125);
 
         // ---------- bottom buttons ----------
+        // Keep patient actions and appointment actions in separate,
+        // centered rows. Every button uses the same size for a cleaner layout.
+        JPanel patientActions = new JPanel(
+            new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 10, 0)
+        );
+        patientActions.setOpaque(false);
 
-        place(btnSearch, 10, 420, 130, 40);
-        place(btnUpdate, 148, 420, 140, 40);
-        place(btnDeletePatient, 296, 420, 160, 40);
-        place(btnAdd, 464, 420, 100, 40);
-        place(btnRemove, 572, 420, 150, 40);
-        place(btnBack, 730, 420, 115, 40);
+        JPanel appointmentActions = new JPanel(
+            new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 10, 0)
+        );
+        appointmentActions.setOpaque(false);
+
+        JButton[] patientButtons = {
+            btnSearch, btnUpdate, btnDeletePatient, btnRegisterPatient
+        };
+        JButton[] appointmentButtons = {
+            btnAdd, btnRemove, btnBack
+        };
+
+        for (JButton b : patientButtons) {
+            b.setPreferredSize(new java.awt.Dimension(190, 36));
+            patientActions.add(b);
+        }
+
+        for (JButton b : appointmentButtons) {
+            b.setPreferredSize(new java.awt.Dimension(190, 36));
+            appointmentActions.add(b);
+        }
+
+        place(patientActions, 10, 398, 835, 36);
+        place(appointmentActions, 10, 441, 835, 36);
 
         for (JButton b : new JButton[]{
             btnAdd,
+            btnRegisterPatient,
             btnRemove,
             btnBack,
             btnVerify,
@@ -190,7 +216,7 @@ public class Patienttab extends JFrame implements ActionListener {
             btnSearch,
             btnDeletePatient
         }) {
-            b.setFont(new Font("Arial", Font.BOLD, 12));
+            styleButton(b);
             b.addActionListener(this);
         }
 
@@ -221,6 +247,21 @@ public class Patienttab extends JFrame implements ActionListener {
 
     private void label(String text, int x, int y, int w) {
         put(new JLabel(text), x, y, w, 24);
+    }
+
+    // Applies one consistent appearance to all buttons in this screen.
+    private void styleButton(JButton button) {
+        button.setFont(new Font("Arial", Font.BOLD, 12));
+        button.setForeground(new Color(35, 49, 34));
+        button.setBackground(new Color(242, 248, 239));
+        button.setFocusPainted(false);
+        button.setOpaque(true);
+        button.setContentAreaFilled(true);
+        button.setBorder(BorderFactory.createCompoundBorder(
+            BorderFactory.createLineBorder(new Color(112, 145, 105), 1),
+            BorderFactory.createEmptyBorder(5, 8, 5, 8)
+        ));
+        button.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
     }
 
     private void msg(String text) {
@@ -394,6 +435,117 @@ public class Patienttab extends JFrame implements ActionListener {
         }
     }
 
+    // ---------- register patient without booking an appointment ----------
+
+    private void registerPatient() {
+
+        JTextField nameField = new JTextField(22);
+        JTextField ageField = new JTextField(22);
+        JComboBox<String> genderField = new JComboBox<>(
+            new String[]{"male", "female", "trans(male/female)"}
+        );
+        JTextArea historyField = new JTextArea(4, 22);
+        historyField.setLineWrap(true);
+        historyField.setWrapStyleWord(true);
+        historyField.setFont(FONT);
+
+        JPanel fields = new JPanel(new java.awt.GridLayout(3, 2, 8, 8));
+        fields.add(new JLabel("Patient Name:"));
+        fields.add(nameField);
+        fields.add(new JLabel("Patient Age:"));
+        fields.add(ageField);
+        fields.add(new JLabel("Patient Gender:"));
+        fields.add(genderField);
+
+        JPanel historyPanel = new JPanel(new java.awt.BorderLayout(4, 4));
+        historyPanel.add(
+            new JLabel("Previous Medical History (optional):"),
+            java.awt.BorderLayout.NORTH
+        );
+        historyPanel.add(
+            new JScrollPane(historyField),
+            java.awt.BorderLayout.CENTER
+        );
+
+        JPanel form = new JPanel(new java.awt.BorderLayout(8, 10));
+        form.add(fields, java.awt.BorderLayout.NORTH);
+        form.add(historyPanel, java.awt.BorderLayout.CENTER);
+        form.setPreferredSize(new java.awt.Dimension(390, 225));
+
+        int choice = JOptionPane.showConfirmDialog(
+            this,
+            form,
+            "Register New Patient",
+            JOptionPane.OK_CANCEL_OPTION,
+            JOptionPane.PLAIN_MESSAGE
+        );
+
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        String name = nameField.getText().trim();
+        String ageText = ageField.getText().trim();
+        String gender = (String) genderField.getSelectedItem();
+        String medicalHistory = historyField.getText().trim();
+
+        if (name.isEmpty()) {
+            msg("Patient name cannot be empty.");
+            nameField.requestFocusInWindow();
+            return;
+        }
+
+        int age = parseAge(ageText);
+        if (age == -1) {
+            ageField.requestFocusInWindow();
+            return;
+        }
+
+        int id = generatePatientId();
+
+        Patient patient = new Patient(
+            id,
+            name,
+            age,
+            gender,
+            medicalHistory
+        );
+
+        // Saves the patient to MySQL, the BST, and the hash table.
+        if (!sds.addPatient(patient)) {
+            msg(
+                "Could not register the patient. Please check the database "
+                + "connection and try again."
+            );
+            return;
+        }
+
+        // Fill the main screen so an appointment can be booked later if needed.
+        patientIdF.setText(String.valueOf(patient.getId()));
+        patnameF.setText(patient.getName());
+        patageF.setText(String.valueOf(patient.getAge()));
+        patgender.setSelectedItem(patient.getGender());
+        medhistF.setText(patient.getMedicalHistory());
+        patillnessF.setText("");
+        apptschedF.setText("");
+
+        msg(
+            "Patient registered successfully!"
+            + "\nPatient ID: " + patient.getId()
+            + "\nNo appointment was created."
+            + "\nYou can book an appointment later using this Patient ID."
+        );
+    }
+
+    // Generates a patient ID that is not already present in the hash table.
+    private int generatePatientId() {
+        int id;
+        do {
+            id = (int) (Math.random() * 90000) + 10000;
+        } while (sds.verifyPatientExists(id));
+        return id;
+    }
+
     // ---------- update patient ----------
 
     private void updatePatient() {
@@ -516,6 +668,10 @@ public class Patienttab extends JFrame implements ActionListener {
         } else if (s == btnUpdate) {
 
             updatePatient();
+
+        } else if (s == btnRegisterPatient) {
+
+            registerPatient();
 
         } else if (s == btnDeletePatient) {
 
@@ -665,11 +821,7 @@ public class Patienttab extends JFrame implements ActionListener {
 
         if (patient == null) {
 
-            int id;
-
-            do {
-                id = (int) (Math.random() * 90000) + 10000;
-            } while (sds.verifyPatientExists(id));
+            int id = generatePatientId();
 
             patient = new Patient(
                 id,

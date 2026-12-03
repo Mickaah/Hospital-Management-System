@@ -61,7 +61,10 @@ public class AppointmentManager {
     // Finishes an appointment: saves the treatment and marks it DONE in MySQL (the row stays as history),
     // and takes it out of the waiting queue. Returns false if MySQL could not update it.
     public boolean completeAppointment(int appointmentId, String treatment) {
-        return sds.completeAppointmentById(appointmentId, treatment);
+        if (appointmentId <= 0 || treatment == null || treatment.trim().isEmpty()) {
+            return false;
+        }
+        return sds.completeAppointmentById(appointmentId, treatment.trim());
     }
 
     public int generateNextAppointmentId() {
@@ -84,13 +87,24 @@ public class AppointmentManager {
         return false;
     }
 
-    // Removes and returns the most urgent appointment, or null if the queue is empty
+    // Returns the most urgent waiting appointment without completing it.
+    // Completing a visit requires treatment notes through completeAppointment(...).
     public Appointments getNextUrgentAppointment() {
-        return sds.processNextAppointment();
+        return peekNextUrgentAppointment();
     }
 
+    // Processes the next most urgent appointment only when treatment notes are provided.
+    public Appointments processNextAppointment(String treatment) {
+        if (treatment == null || treatment.trim().isEmpty()) {
+            return null;
+        }
+        return sds.processNextAppointment(treatment.trim());
+    }
+
+    // Kept for compatibility; no-argument completion is disabled because treatment notes are required.
+    @Deprecated
     public Appointments processNextAppointment() {
-        return sds.processNextAppointment();
+        return null;
     }
 
     public Appointments peekNextUrgentAppointment() {

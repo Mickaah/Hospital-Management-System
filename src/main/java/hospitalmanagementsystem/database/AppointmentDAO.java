@@ -118,7 +118,7 @@ public class AppointmentDAO {
     }
 
     public boolean markDone(int appointmentId, String treatment) {
-        if (appointmentId <= 0) {
+        if (appointmentId <= 0 || treatment == null || treatment.trim().isEmpty()) {
             return false;
         }
         String sql = "UPDATE appointments SET status = ?, treatment = ? WHERE appointment_id = ?";
