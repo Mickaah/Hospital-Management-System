@@ -209,24 +209,45 @@ public class Patienttab extends JFrame implements ActionListener {
         msg("Patient verified: " + p.getName() + " (ID " + p.getId() + ").\nThe details were filled in for you.");
     }
 
-    // NEW: search registered patients by part of their name
-    private void searchByName() {
-        List<Patient> found = sds.searchPatientsByName(patnameF.getText());
-        if (found.isEmpty()) {
-            msg("No registered patient matches that name.");
-        } else if (found.size() == 1) {
-            patientIdF.setText(String.valueOf(found.get(0).getId()));
-            verifyPatientId();
-        } else {
-            StringBuilder sb = new StringBuilder("Matching patients:\n");
-            for (Patient p : found) {
-                sb.append(p.getId()).append(" - ").append(p.getName())
-                        .append(" (age ").append(p.getAge()).append(")\n");
-            }
-            sb.append("\nType the ID you want and click Verify.");
-            msg(sb.toString());
-        }
+    // Search registered patients by part of their name
+private void searchByName() {
+
+    String name = patnameF.getText().trim();
+
+    if (name.isEmpty()) {
+        msg("Please enter the patient's name first.");
+        patnameF.requestFocus();
+        return;
     }
+
+    List<Patient> found = sds.searchPatientsByName(name);
+
+    if (found.isEmpty()) {
+        msg("No registered patient matches that name.");
+
+    } else if (found.size() == 1) {
+
+        patientIdF.setText(String.valueOf(found.get(0).getId()));
+        verifyPatientId();
+
+    } else {
+
+        StringBuilder sb = new StringBuilder("Matching patients:\n");
+
+        for (Patient p : found) {
+            sb.append(p.getId())
+              .append(" - ")
+              .append(p.getName())
+              .append(" (age ")
+              .append(p.getAge())
+              .append(")\n");
+        }
+
+        sb.append("\nType the ID you want and click Verify.");
+
+        msg(sb.toString());
+    }
+}
 
     // NEW: save changed name / age / gender / history of a registered patient
     private void updatePatient() {
