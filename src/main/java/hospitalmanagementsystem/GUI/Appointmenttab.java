@@ -29,7 +29,7 @@ import javax.swing.table.DefaultTableModel;
 public class Appointmenttab extends JFrame implements ActionListener {
     private JLabel txtTitle, searchLabel;
     private JTextField searchField;
-    private JButton btnSearch, btnProcessNext, btnRefresh, btnBack, btnReports;
+    private JButton btnSearch, btnProcessNext, btnRefresh, btnBack, btnReports, btnUpdateDate;
     private DefaultTableModel model;
     private JTable table;
     private JPanel backgroundPanel;
@@ -132,19 +132,23 @@ public class Appointmenttab extends JFrame implements ActionListener {
         // --- ACTION BUTTONS ---
         // NEW: opens the patient visit / treatment reports
         btnReports = new JButton("View Reports");
-        btnReports.setBounds(20, 420, 170, 35);
+        btnReports.setBounds(20, 420, 150, 35);
         add(btnReports);
 
+        btnUpdateDate = new JButton("Update Date");
+        btnUpdateDate.setBounds(180, 420, 135, 35);
+        add(btnUpdateDate);
+
         btnProcessNext = new JButton("Process Next Patient");
-        btnProcessNext.setBounds(370, 420, 170, 35);
+        btnProcessNext.setBounds(325, 420, 175, 35);
         add(btnProcessNext);
 
         btnRefresh = new JButton("Refresh Queue");
-        btnRefresh.setBounds(550, 420, 135, 35);
+        btnRefresh.setBounds(510, 420, 135, 35);
         add(btnRefresh);
 
         btnBack = new JButton("Back");
-        btnBack.setBounds(695, 420, 140, 35);
+        btnBack.setBounds(655, 420, 140, 35);
         add(btnBack);
 
         btnSearch.addActionListener(this);
@@ -152,8 +156,8 @@ public class Appointmenttab extends JFrame implements ActionListener {
         btnRefresh.addActionListener(this);
         btnBack.addActionListener(this);
         btnReports.addActionListener(this);
+        btnUpdateDate.addActionListener(this);
 
-        
         refreshTableData();
         applyGreenButtonTheme();
     }
@@ -234,6 +238,77 @@ public class Appointmenttab extends JFrame implements ActionListener {
         JOptionPane.showMessageDialog(this, new JScrollPane(area), "Report", JOptionPane.PLAIN_MESSAGE);
     }
 
+    /** Updates the selected WAITING appointment's date from the queue screen. */
+    private void updateSelectedAppointmentDate() {
+        int selectedRow = table.getSelectedRow();
+        if (selectedRow < 0) {
+            JOptionPane.showMessageDialog(this,
+                    "Select a waiting appointment from the table first.",
+                    "Update Appointment Date", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        int modelRow = table.convertRowIndexToModel(selectedRow);
+        final int appointmentId;
+        final String currentDate;
+        try {
+            appointmentId = Integer.parseInt(String.valueOf(model.getValueAt(modelRow, 0)));
+            currentDate = String.valueOf(model.getValueAt(modelRow, 7));
+        } catch (RuntimeException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Could not read the selected appointment. Refresh the queue and try again.",
+                    "Update Appointment Date", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        JTextField dateField = new JTextField(currentDate, 12);
+        dateField.setToolTipText("Use YYYY-MM-DD, for example 2026-12-20.");
+        Object[] form = {
+            "Appointment ID: " + appointmentId,
+            "Current date: " + currentDate,
+            "New date (YYYY-MM-DD):",
+            dateField
+        };
+
+        int choice = JOptionPane.showConfirmDialog(this, form,
+                "Update Appointment Date", JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE);
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        final java.time.LocalDate newDate;
+        try {
+            newDate = java.time.LocalDate.parse(dateField.getText().trim());
+        } catch (java.time.format.DateTimeParseException ex) {
+            JOptionPane.showMessageDialog(this,
+                    "Invalid date. Use YYYY-MM-DD (for example, 2026-12-20).",
+                    "Invalid Date", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (newDate.isBefore(java.time.LocalDate.now())) {
+            JOptionPane.showMessageDialog(this,
+                    "Appointment date cannot be in the past.",
+                    "Invalid Date", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        boolean updated = AppointmentManager.getInstance()
+                .updateAppointmentDate(appointmentId, newDate.toString());
+        if (!updated) {
+            JOptionPane.showMessageDialog(this,
+                    "The date was not updated. Check that the appointment is still WAITING and that MySQL is connected.",
+                    "Update Failed", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        refreshTableData();
+        JOptionPane.showMessageDialog(this,
+                "Appointment " + appointmentId + " was rescheduled to " + newDate + ".",
+                "Date Updated", JOptionPane.INFORMATION_MESSAGE);
+    }
+
     @Override
     public void actionPerformed(ActionEvent e) {
         if (e.getSource() == btnBack) {
@@ -243,6 +318,9 @@ public class Appointmenttab extends JFrame implements ActionListener {
         } 
         else if (e.getSource() == btnReports) {
             showReports();
+        }
+        else if (e.getSource() == btnUpdateDate) {
+            updateSelectedAppointmentDate();
         }
         else if (e.getSource() == btnRefresh) {
             searchField.setText("");

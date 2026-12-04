@@ -129,6 +129,65 @@ public class AppointmentDAO {
         });
     }
 
+    /**
+     * Updates the date of a WAITING appointment. Completed visits are kept
+     * unchanged so their historical date remains accurate.
+     */
+    public boolean updateAppointmentDate(int appointmentId, String newDate) {
+        if (appointmentId <= 0 || newDate == null || newDate.trim().isEmpty()) {
+            return false;
+        }
+
+        final String date = newDate.trim();
+        try {
+            java.time.LocalDate.parse(date);
+        } catch (java.time.format.DateTimeParseException ex) {
+            LOGGER.log(Level.WARNING, "Invalid appointment date: " + date, ex);
+            return false;
+        }
+
+        final String updateSql =
+                "UPDATE appointments SET appointment_date = ? "
+                + "WHERE appointment_id = ? "
+                + "AND UPPER(TRIM(COALESCE(status, 'WAITING'))) <> 'DONE'";
+        final String verifySql =
+                "SELECT appointment_date, status FROM appointments WHERE appointment_id = ?";
+
+        try (Connection conn = DataBaseConnection.getConnection()) {
+            try (PreparedStatement update = conn.prepareStatement(updateSql)) {
+                update.setString(1, date);
+                update.setInt(2, appointmentId);
+                int rows = update.executeUpdate();
+                if (rows == 1) {
+                    return true;
+                }
+            }
+
+            // MySQL reports zero changed rows when the requested date is
+            // already stored. Treat that as success, but reject missing/DONE rows.
+            try (PreparedStatement verify = conn.prepareStatement(verifySql)) {
+                verify.setInt(1, appointmentId);
+                try (ResultSet rs = verify.executeQuery()) {
+                    if (!rs.next()) {
+                        LOGGER.warning("Appointment ID " + appointmentId + " was not found.");
+                        return false;
+                    }
+                    String status = rs.getString("status");
+                    String storedDate = rs.getString("appointment_date");
+                    if (status != null && Appointments.STATUS_DONE.equalsIgnoreCase(status.trim())) {
+                        LOGGER.warning("Appointment ID " + appointmentId + " is already DONE; date update rejected.");
+                        return false;
+                    }
+                    return date.equals(storedDate == null ? "" : storedDate.trim());
+                }
+            }
+        } catch (SQLException e) {
+            LOGGER.log(Level.SEVERE,
+                    "Could not update appointment_date for appointment ID " + appointmentId + ".", e);
+            return false;
+        }
+    }
+
     public boolean updatePatientDetails(int patientId, String name, int age, String gender) {
         if (patientId <= 0 || name == null || name.trim().isEmpty() || age <= 0 || age > 120) {
             return false;

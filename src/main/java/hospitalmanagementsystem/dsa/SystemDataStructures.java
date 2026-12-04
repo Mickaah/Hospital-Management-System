@@ -243,6 +243,38 @@ public class SystemDataStructures {
         return true;
     }
 
+    /**
+     * Updates a waiting appointment date in MySQL and in the in-memory copy.
+     * The Priority Queue compares urgency and appointment ID, not date, so
+     * changing the date does not require rebuilding the heap.
+     */
+    public synchronized boolean updateAppointmentDate(int appointmentId, String newDate) {
+        if (appointmentId <= 0 || newDate == null || newDate.trim().isEmpty()) {
+            return false;
+        }
+
+        final java.time.LocalDate parsedDate;
+        try {
+            parsedDate = java.time.LocalDate.parse(newDate.trim());
+        } catch (java.time.format.DateTimeParseException ex) {
+            return false;
+        }
+        if (parsedDate.isBefore(java.time.LocalDate.now())) {
+            return false;
+        }
+
+        // Persist first. Do not change memory if the database update fails.
+        if (!appointmentDAO.updateAppointmentDate(appointmentId, parsedDate.toString())) {
+            return false;
+        }
+
+        Appointments target = findAppointmentById(appointmentId);
+        if (target != null) {
+            target.setAppointmentDate(parsedDate.toString());
+        }
+        return true;
+    }
+
     // Finds the appointment by ID so it is really removed from the heap, the list
     // and the patient, even when the GUI passes its own copy
     public synchronized boolean removeAppointment(Appointments a) {

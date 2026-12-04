@@ -67,6 +67,22 @@ public class AppointmentManager {
         return sds.completeAppointmentById(appointmentId, treatment.trim());
     }
 
+    /** Updates the date of a WAITING appointment, keeping MySQL and memory synchronized. */
+    public boolean updateAppointmentDate(int appointmentId, String newDate) {
+        if (appointmentId <= 0 || newDate == null || newDate.trim().isEmpty()) {
+            return false;
+        }
+        try {
+            java.time.LocalDate date = java.time.LocalDate.parse(newDate.trim());
+            if (date.isBefore(java.time.LocalDate.now())) {
+                return false;
+            }
+            return sds.updateAppointmentDate(appointmentId, date.toString());
+        } catch (java.time.format.DateTimeParseException ex) {
+            return false;
+        }
+    }
+
     public int generateNextAppointmentId() {
         int max = 0;
         for (Appointments a : sds.getAppointmentHistory()) {
