@@ -72,31 +72,31 @@ public class AboutUs extends JFrame implements ActionListener{
         Title.setFont(new Font("Western", Font.BOLD, 20));
         add(Title);
         
-        nm1 = new JLabel("Micaela Angela M. Magpili - Lead Developer");
+        nm1 = new JLabel("Micaela Angela M. Magpili - GUI And Lead Developer");
         nm1.setBounds(50, 150, 500, 100);
         nm1.setFont(new Font("Western", Font.BOLD, 20));
         nm1.setForeground(new Color(80, 80, 80));
         add(nm1);
         
-        nm2 = new JLabel("Paul Martin Guce - Developer");
+        nm2 = new JLabel("Paul Martin Guce - DSA And Model Developer");
         nm2.setBounds(50, 200, 500, 100);
         nm2.setFont(new Font("Western", Font.BOLD, 20));
         nm2.setForeground(new Color(80, 80, 80));
         add(nm2);
         
-        nm3 = new JLabel("Kyle Angelo Almazan - Developer");
+        nm3 = new JLabel("Kyle Angelo Almazan - GUI And DataBase Developer");
         nm3.setBounds(50, 250, 500, 100);
         nm3.setFont(new Font("Western", Font.BOLD, 20));
         nm3.setForeground(new Color(80, 80, 80));
         add(nm3);
         
-        nm4 = new JLabel("GJ Tambis - Developer");
+        nm4 = new JLabel("GJ Tambis - Logic Developer");
         nm4.setBounds(50, 300, 500, 100);
         nm4.setFont(new Font("Western", Font.BOLD, 20));
         nm4.setForeground(new Color(80, 80, 80));
         add(nm4);
         
-        nm5 = new JLabel("Louise Philip Tumampo - Lead Developer");
+        nm5 = new JLabel("Louise Philip Tumampo - Logic Lead Developer");
         nm5.setBounds(50, 350, 500, 100);
         nm5.setFont(new Font("Western", Font.BOLD, 20));
         nm5.setForeground(new Color(80, 80, 80));
