@@ -53,6 +53,7 @@ public class Patienttab extends JFrame implements ActionListener {
     private final JButton btnAdd = new JButton("Book Appointment");
     private final JButton btnRegisterPatient = new JButton("Register Patient");
     private final JButton btnRemove = new JButton("Remove Appt.");
+    private final JButton btnUpdateApptDate = new JButton("Update Appt. Date");
     private final JButton btnVerify = new JButton("Verify");
     private final JButton btnUpdate = new JButton("Update Patient");
     private final JButton btnSearch = new JButton("Find by Name");
@@ -161,6 +162,7 @@ public class Patienttab extends JFrame implements ActionListener {
         // ---------- appointment table ----------
 
         for (String c : new String[]{
+            "Appointment ID",
             "Patient ID",
             "Patient Name",
             "Age",
@@ -197,7 +199,7 @@ public class Patienttab extends JFrame implements ActionListener {
             btnSearch, btnUpdate, btnDeletePatient, btnRegisterPatient
         };
         JButton[] appointmentButtons = {
-            btnAdd, btnRemove, btnBack
+            btnAdd, btnRemove, btnUpdateApptDate, btnBack
         };
 
         for (JButton b : patientButtons) {
@@ -221,7 +223,8 @@ public class Patienttab extends JFrame implements ActionListener {
             btnVerify,
             btnUpdate,
             btnSearch,
-            btnDeletePatient
+            btnDeletePatient,
+            btnUpdateApptDate
         }) {
             styleButton(b);
             b.addActionListener(this);
@@ -302,6 +305,7 @@ public class Patienttab extends JFrame implements ActionListener {
     private void addTableRow(Appointments a) {
 
         patres.addRow(new Object[]{
+            a.getAppointmentId(),
             a.getPatientId(),
             a.getPatientName(),
             a.getPatientAge(),
@@ -702,7 +706,85 @@ public class Patienttab extends JFrame implements ActionListener {
         } else if (s == btnAdd) {
 
             addAppointment();
+
+        } else if (s == btnUpdateApptDate) {
+
+            updateSelectedAppointmentDate();
         }
+    }
+
+    // ---------- update selected appointment date ----------
+
+    private void updateSelectedAppointmentDate() {
+        int selectedRow = tab.getSelectedRow();
+        if (selectedRow == -1) {
+            msg("Select a waiting appointment from the table first.");
+            return;
+        }
+
+        int modelRow = tab.convertRowIndexToModel(selectedRow);
+        if (modelRow < 0 || modelRow >= shown.size()) {
+            msg("The selected appointment could not be found. Refresh the table and try again.");
+            return;
+        }
+
+        Appointments selected = shown.get(modelRow);
+        if (Appointments.STATUS_DONE.equalsIgnoreCase(selected.getStatus())) {
+            msg("A completed appointment cannot be rescheduled.");
+            return;
+        }
+
+        JTextField dateField = new JTextField(selected.getAppointmentDate(), 12);
+        dateField.setToolTipText("Use YYYY-MM-DD format, for example 2026-12-20.");
+        Object[] form = {
+            "Appointment ID: " + selected.getAppointmentId(),
+            "Patient: " + selected.getPatientName(),
+            "Current date: " + selected.getAppointmentDate(),
+            "New appointment date (YYYY-MM-DD):",
+            dateField
+        };
+
+        int choice = JOptionPane.showConfirmDialog(
+                this,
+                form,
+                "Update Appointment Date",
+                JOptionPane.OK_CANCEL_OPTION,
+                JOptionPane.PLAIN_MESSAGE
+        );
+        if (choice != JOptionPane.OK_OPTION) {
+            return;
+        }
+
+        String newDateText = dateField.getText().trim();
+        final java.time.LocalDate newDate;
+        try {
+            newDate = java.time.LocalDate.parse(newDateText);
+        } catch (java.time.format.DateTimeParseException ex) {
+            msg("Invalid date. Please use YYYY-MM-DD format (for example, 2026-12-20).");
+            dateField.requestFocusInWindow();
+            return;
+        }
+
+        if (newDate.isBefore(java.time.LocalDate.now())) {
+            msg("Appointment date cannot be in the past.");
+            dateField.requestFocusInWindow();
+            return;
+        }
+
+        boolean updated = AppointmentManager.getInstance().updateAppointmentDate(
+                selected.getAppointmentId(),
+                newDate.toString()
+        );
+
+        if (!updated) {
+            msg("Could not update the appointment date. The appointment may no longer be waiting, or the database update failed.");
+            return;
+        }
+
+        selected.setAppointmentDate(newDate.toString());
+        loadAppointmentsIntoTable();
+        msg("Appointment " + selected.getAppointmentId()
+                + " date updated to " + newDate + ".");
     }
 
     // ---------- remove selected appointment ----------
