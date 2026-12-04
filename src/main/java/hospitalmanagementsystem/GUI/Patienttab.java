@@ -230,6 +230,7 @@ public class Patienttab extends JFrame implements ActionListener {
         });
 
         loadAppointmentsIntoTable();
+        applyGreenButtonTheme();
         setVisible(true);
     }
 
@@ -886,4 +887,73 @@ public class Patienttab extends JFrame implements ActionListener {
                 : "\n(Returning patient.)")
         );
     }
+
+    // Applies the hospital's green theme directly to this screen's buttons.
+    private void applyGreenButtonTheme() {
+        styleGreenButtons(getContentPane());
+    }
+
+    // Styles buttons inside nested panels and scroll panes as well.
+    private void styleGreenButtons(java.awt.Container container) {
+        for (java.awt.Component component : container.getComponents()) {
+            if (component instanceof javax.swing.JButton) {
+                styleGreenButton((javax.swing.JButton) component);
+            }
+            if (component instanceof java.awt.Container) {
+                styleGreenButtons((java.awt.Container) component);
+            }
+        }
+    }
+
+    private void styleGreenButton(final javax.swing.JButton button) {
+        final java.awt.Color buttonGreen = new java.awt.Color(35, 111, 53);
+        final java.awt.Color hoverGreen = new java.awt.Color(61, 144, 70);
+        final java.awt.Color pressedGreen = new java.awt.Color(35, 91, 52);
+
+        button.setFont(new java.awt.Font("Arial", java.awt.Font.BOLD, 13));
+        button.setForeground(java.awt.Color.WHITE);
+        button.setBackground(buttonGreen);
+        button.setFocusPainted(false);
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(true);
+        button.setOpaque(true);
+        button.setBorder(javax.swing.BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+
+        // Prevent duplicate mouse listeners if the style is applied more than once.
+        if (Boolean.TRUE.equals(button.getClientProperty("greenButtonThemeApplied"))) {
+            return;
+        }
+        button.putClientProperty("greenButtonThemeApplied", Boolean.TRUE);
+
+        button.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(hoverGreen);
+                }
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                button.setBackground(buttonGreen);
+            }
+
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(pressedGreen);
+                }
+            }
+
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(button.contains(e.getPoint())
+                            ? hoverGreen : buttonGreen);
+                }
+            }
+        });
+    }
+
 }

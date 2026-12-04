@@ -1,60 +1,60 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Class.java to edit this template
- */
 package hospitalmanagementsystem.GUI;
 
 import hospitalmanagementsystem.util.ResourceLoader;
+import hospitalmanagementsystem.model.Doctor;
+import hospitalmanagementsystem.logic.AppointmentManager;
+import hospitalmanagementsystem.logic.ReportManager;
+import hospitalmanagementsystem.model.Appointments;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.geom.Ellipse2D;
+import java.awt.Image;
 import java.util.List;
 import javax.swing.*;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
-// Doctor model, used to show the logged-in doctor's details
-import hospitalmanagementsystem.model.Doctor;
-// Appointment model and manager, used to list the appointments booked under this doctor
-import hospitalmanagementsystem.logic.AppointmentManager;
-import hospitalmanagementsystem.logic.ReportManager;
-import hospitalmanagementsystem.model.Appointments;
-import java.awt.GradientPaint;
-import java.awt.Graphics;
-import java.awt.Graphics2D;
-import java.awt.Image;
-import java.awt.RenderingHints;
 import static javax.swing.WindowConstants.EXIT_ON_CLOSE;
 
 /**
+ * Doctor dashboard showing the logged-in doctor's details and appointments.
  *
  * @author Mikeyks
  */
 public class Doctorhomepage extends JFrame implements ActionListener {
-    private JLabel docname, docspec, patientlist, DocID, Src;
+
+    private JLabel patientlist, Src;
     private DefaultTableModel patientsched;
     private JTable tab;
     private JButton btnSearch, btnBack, btnComplete, btnHistory;
     private JTextField SrcField;
     private JPanel backgroundPanel;
     private ImageIcon image;
-    // The doctor who logged in, kept so the table only shows this doctor's appointments (null shows every appointment)
+
+    // The logged-in doctor. The appointment list is filtered to this doctor.
     private Doctor doctor;
 
-    // Opens the home page without a doctor, so the placeholder texts stay on the labels
+    // Opens the page without a doctor (kept for existing callers).
     Doctorhomepage() {
         this(null);
     }
 
-    // Opens the home page for the doctor who logged in
+    // Opens the page for the doctor who successfully logged in.
     Doctorhomepage(Doctor doctor) {
         this.doctor = doctor;
+
         setTitle("De Senta Ambroccio Hospital App - DOCTOR");
         setSize(870, 500);
         setLayout(null);
-        setVisible(true);
         setDefaultCloseOperation(EXIT_ON_CLOSE);
 
         backgroundPanel = new JPanel() {
@@ -62,80 +62,89 @@ public class Doctorhomepage extends JFrame implements ActionListener {
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 Graphics2D g2d = (Graphics2D) g.create();
-                g2d.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
-
-                Color startColor = new Color(153, 197, 144);
-                Color endColor = new Color(218, 238, 214);
-
-                // Top-to-bottom gradient
-                GradientPaint gradient = new GradientPaint(
-                        0f, 0f, startColor,
-                        0f, getHeight(), endColor
+                g2d.setRenderingHint(
+                        RenderingHints.KEY_RENDERING,
+                        RenderingHints.VALUE_RENDER_QUALITY
                 );
 
+                GradientPaint gradient = new GradientPaint(
+                        0f, 0f, new Color(183, 218, 183),
+                        0f, getHeight(), new Color(226, 242, 220)
+                );
                 g2d.setPaint(gradient);
                 g2d.fillRect(0, 0, getWidth(), getHeight());
+
+                // White content card, similar to the panels on the main menu.
+                g2d.setColor(new Color(255, 255, 255));
+                g2d.fillRoundRect(20, 128, 815, 328, 8, 8);
+                g2d.setColor(new Color(190, 213, 190));
+                g2d.drawRoundRect(20, 128, 815, 328, 8, 8);
                 g2d.dispose();
             }
         };
         backgroundPanel.setLayout(null);
-        backgroundPanel.setBackground(new Color(153, 197, 144));
         setContentPane(backgroundPanel);
-        
+
         image = ResourceLoader.getLogoIcon();
-        Image scaledImage = image.getImage().getScaledInstance(120, 120, Image.SCALE_SMOOTH);
-        setIconImage(scaledImage);
-        this.setLocationRelativeTo(null);
-
-        // ---------- header ----------
-        docname = new JLabel("Welcome, Dr. [name]");
-        docname.setBounds(30, 18, 560, 40);
-        docname.setFont(new Font("Arial", Font.BOLD, 28));
-        docname.setForeground(new Color(35, 60, 35));
-        add(docname);
-
-        docspec = new JLabel("[doc specialty]");
-        docspec.setBounds(30, 58, 400, 25);
-        docspec.setFont(new Font("Arial", Font.PLAIN, 17));
-        docspec.setForeground(new Color(55, 80, 55));
-        add(docspec);
-
-        DocID = new JLabel("ID number: ");
-        DocID.setBounds(650, 25, 175, 25);
-        DocID.setHorizontalAlignment(SwingConstants.RIGHT);
-        DocID.setFont(new Font("Arial", Font.BOLD, 16));
-        DocID.setForeground(new Color(35, 60, 35));
-        add(DocID);
-
-        // Replaces the placeholder texts with the logged-in doctor's name, specialty and ID
-        if (doctor != null) {
-            docname.setText("Welcome, Dr. " + doctor.getName());
-            docspec.setText(doctor.getSpecialty() + " Department");
-            DocID.setText("ID number: " + doctor.getId());
+        if (image != null && image.getImage() != null) {
+            Image scaledImage = image.getImage().getScaledInstance(
+                    120, 120, Image.SCALE_SMOOTH
+            );
+            setIconImage(scaledImage);
         }
+
+        // ---------- doctor welcome banner ----------
+        String name = doctor == null ? "Doctor" : safe(doctor.getName());
+        String specialty = doctor == null ? "Doctor" : safe(doctor.getSpecialty());
+        boolean adminAccount = doctor != null
+                && "ADMIN".equalsIgnoreCase(doctor.getRole());
+        // Admin accounts do not have a Doctor ID displayed in the welcome banner.
+        String doctorId = adminAccount ? ""
+                : doctor == null ? "N/A" : String.valueOf(doctor.getId());
+
+        DoctorWelcomeBanner welcomeBanner = new DoctorWelcomeBanner(
+                name,
+                specialty,
+                doctorId,
+                adminAccount,
+                "De Senta Ambroccio Hospital"
+        );
+        welcomeBanner.setBounds(20, 18, 815, 100);
+        backgroundPanel.add(welcomeBanner);
 
         // ---------- search row ----------
         Src = new JLabel("Search:");
-        Src.setBounds(30, 100, 70, 30);
+        Src.setBounds(30, 130, 70, 30);
         Src.setFont(new Font("Arial", Font.BOLD, 15));
-        add(Src);
+        Src.setForeground(new Color(36, 91, 53));
+        backgroundPanel.add(Src);
 
         SrcField = new JTextField();
-        SrcField.setBounds(100, 100, 280, 30);
+        SrcField.setBounds(100, 130, 280, 30);
         SrcField.setFont(new Font("Arial", Font.PLAIN, 14));
-        SrcField.setToolTipText("Search by patient name, patient ID, date, urgency or concern");
-        add(SrcField);
+        SrcField.setBackground(Color.WHITE);
+        SrcField.setForeground(new Color(35, 65, 43));
+        SrcField.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(143, 185, 144), 1),
+                BorderFactory.createEmptyBorder(4, 7, 4, 7)
+        ));
+        SrcField.setToolTipText(
+                "Search by patient name, patient ID, date, urgency or concern"
+        );
+        backgroundPanel.add(SrcField);
 
         btnSearch = new JButton("Search");
-        btnSearch.setBounds(390, 98, 100, 34);
-        add(btnSearch);
+        btnSearch.setBounds(390, 128, 100, 34);
+        styleGreenButton(btnSearch, new Color(48, 125, 55));
+        backgroundPanel.add(btnSearch);
 
         patientlist = new JLabel("Current appointments");
-        patientlist.setBounds(30, 140, 400, 25);
+        patientlist.setBounds(30, 169, 500, 25);
         patientlist.setFont(new Font("Arial", Font.BOLD, 16));
-        add(patientlist);
+        patientlist.setForeground(new Color(36, 91, 53));
+        backgroundPanel.add(patientlist);
 
-        // ---------- table ----------
+        // ---------- appointment table ----------
         patientsched = new DefaultTableModel() {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -152,29 +161,37 @@ public class Doctorhomepage extends JFrame implements ActionListener {
         patientsched.addColumn("Patient ID");
 
         tab = new JTable(patientsched);
-        tab.setRowHeight(26);
+        tab.setRowHeight(25);
         tab.setFont(new Font("Arial", Font.PLAIN, 13));
-        tab.setGridColor(new Color(200, 220, 196));
-        tab.setSelectionBackground(new Color(168, 214, 160));
+        tab.setGridColor(new Color(193, 216, 194));
+        tab.setSelectionBackground(new Color(191, 226, 190));
         tab.setSelectionForeground(Color.BLACK);
+        tab.setFillsViewportHeight(true);
         tab.getTableHeader().setReorderingAllowed(false);
         tab.getTableHeader().setResizingAllowed(false);
-        tab.getTableHeader().setBackground(Color.decode("#bdfdc5"));
-        tab.getTableHeader().setForeground(Color.BLACK);
+        tab.getTableHeader().setBackground(new Color(39, 112, 54));
+        tab.getTableHeader().setForeground(Color.WHITE);
         tab.getTableHeader().setFont(new Font("Arial", Font.BOLD, 13));
-        tab.getTableHeader().setPreferredSize(new java.awt.Dimension(0, 28));
+        tab.getTableHeader().setPreferredSize(new java.awt.Dimension(0, 29));
 
-        // Alternating row colours; high urgency shown in colour
+        // Alternating row colours; higher urgency levels are highlighted.
         tab.setDefaultRenderer(Object.class, new DefaultTableCellRenderer() {
             @Override
-            public Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
+            public Component getTableCellRendererComponent(
+                    JTable t, Object value, boolean selected,
                     boolean focused, int row, int col) {
-                Component c = super.getTableCellRendererComponent(t, value, selected, focused, row, col);
+
+                Component c = super.getTableCellRendererComponent(
+                        t, value, selected, focused, row, col
+                );
+
                 if (!selected) {
-                    c.setBackground(row % 2 == 0 ? Color.WHITE : new Color(238, 248, 236));
+                    c.setBackground(row % 2 == 0
+                            ? Color.WHITE : new Color(243, 249, 240));
                 }
                 c.setForeground(Color.BLACK);
-                if (col == 4 && value != null) {                    // Urgency column
+
+                if (col == 4 && value != null) {
                     String urgency = value.toString();
                     if (urgency.startsWith("4")) {
                         c.setForeground(new Color(180, 0, 0));
@@ -192,57 +209,217 @@ public class Doctorhomepage extends JFrame implements ActionListener {
         }
 
         JScrollPane scroll = new JScrollPane(tab);
-        scroll.setBounds(30, 170, 795, 225);
-        scroll.getViewport().setBackground(new Color(238, 248, 236));
-        add(scroll);
+        scroll.setBounds(30, 199, 795, 185);
+        scroll.getViewport().setBackground(new Color(243, 249, 240));
+        backgroundPanel.add(scroll);
 
-        // ---------- bottom button ----------
-        // NEW: complete the selected visit with treatment notes (saved as the patient's treatment history)
+        // ---------- bottom buttons ----------
         btnComplete = new JButton("Complete Visit");
-        btnComplete.setBounds(30, 405, 150, 35);
-        add(btnComplete);
+        btnComplete.setBounds(30, 400, 150, 35);
+        styleGreenButton(btnComplete, new Color(35, 111, 54));
+        backgroundPanel.add(btnComplete);
 
-        // NEW: shows the selected patient's visit and treatment report
         btnHistory = new JButton("Patient History");
-        btnHistory.setBounds(190, 405, 150, 35);
-        add(btnHistory);
+        btnHistory.setBounds(190, 400, 150, 35);
+        styleGreenButton(btnHistory, new Color(61, 143, 70));
+        backgroundPanel.add(btnHistory);
 
         btnBack = new JButton("Back");
-        btnBack.setBounds(725, 405, 100, 35);
-        add(btnBack);
+        btnBack.setBounds(725, 400, 100, 35);
+        styleGreenButton(btnBack, new Color(35, 91, 53));
+        backgroundPanel.add(btnBack);
 
         btnBack.addActionListener(this);
         btnSearch.addActionListener(this);
         btnComplete.addActionListener(this);
         btnHistory.addActionListener(this);
-        getRootPane().setDefaultButton(btnSearch);   // Enter key searches
+        getRootPane().setDefaultButton(btnSearch);
 
-        // Fills the table with this doctor's appointments when the page opens
+        // Populate the table after the interface components have been created.
         showAppointments("");
+
+        setLocationRelativeTo(null);
+        applyGreenButtonTheme();
+        setVisible(true);
+    }
+
+    // Keeps dashboard buttons consistent with the hospital's green theme.
+    private static void styleGreenButton(JButton button, Color background) {
+        button.setBackground(background);
+        button.setForeground(Color.WHITE);
+        button.setFont(new Font("Arial", Font.BOLD, 13));
+        button.setFocusPainted(false);
+        button.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        button.setOpaque(true);
+        button.setCursor(new java.awt.Cursor(java.awt.Cursor.HAND_CURSOR));
+    }
+
+    private static String safe(String value) {
+        return value == null || value.trim().isEmpty() ? "Not specified" : value.trim();
+    }
+
+    private static String welcomeDisplayName(String name, boolean adminAccount) {
+        String cleanName = safe(name);
+
+        // Only doctor accounts receive the "Dr." title.
+        if (adminAccount) {
+            cleanName = cleanName.replaceFirst("(?i)^dr\\.?\\s*", "");
+            return "Welcome, " + cleanName;
+        }
+
+        if (cleanName.toLowerCase().startsWith("dr.")) {
+            return "Welcome, " + cleanName;
+        }
+        return "Welcome, Dr. " + cleanName;
+    }
+
+    private static String initials(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            return "DR";
+        }
+
+        String cleanName = name.trim();
+        cleanName = cleanName.replaceFirst("(?i)^dr\\.?\\s*", "");
+        String[] parts = cleanName.split("\\s+");
+
+        if (parts.length == 1) {
+            return parts[0].substring(0, 1).toUpperCase();
+        }
+        return (parts[0].substring(0, 1)
+                + parts[parts.length - 1].substring(0, 1)).toUpperCase();
+    }
+
+    /** Gradient welcome header with a circular initials avatar. */
+    private static class DoctorWelcomeBanner extends JPanel {
+
+        private final String doctorName;
+        private final String specialty;
+        private final String doctorId;
+        private final boolean adminAccount;
+        private final String hospitalName;
+
+        DoctorWelcomeBanner(String doctorName, String specialty,
+                String doctorId, boolean adminAccount, String hospitalName) {
+            this.doctorName = doctorName;
+            this.specialty = specialty;
+            this.doctorId = doctorId;
+            this.adminAccount = adminAccount;
+            this.hospitalName = hospitalName;
+
+            setLayout(null);
+            setOpaque(false);
+
+            Avatar avatar = new Avatar(doctorName);
+            avatar.setBounds(28, 12, 76, 76);
+            add(avatar);
+
+            JLabel welcome = new JLabel(welcomeDisplayName(doctorName, adminAccount));
+            welcome.setBounds(126, 13, 570, 34);
+            welcome.setFont(new Font("Arial", Font.BOLD, 24));
+            welcome.setForeground(Color.WHITE);
+            add(welcome);
+
+            String detailsText = specialty;
+            if (doctorId != null && !doctorId.trim().isEmpty()) {
+                detailsText += "  |  Doctor ID: " + doctorId;
+            }
+            JLabel details = new JLabel(detailsText);
+            details.setBounds(128, 48, 620, 21);
+            details.setFont(new Font("Arial", Font.PLAIN, 14));
+            details.setForeground(new Color(241, 250, 247));
+            add(details);
+
+            JLabel hospital = new JLabel("\u25A6  " + hospitalName);
+            hospital.setBounds(128, 70, 620, 20);
+            hospital.setFont(new Font("Arial", Font.PLAIN, 13));
+            hospital.setForeground(new Color(241, 250, 247));
+            add(hospital);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            GradientPaint gradient = new GradientPaint(
+                    0, 0, new Color(31, 91, 57),
+                    getWidth(), getHeight(), new Color(39, 111, 62)
+            );
+            g2.setPaint(gradient);
+            g2.fillRoundRect(0, 0, getWidth(), getHeight(), 25, 25);
+            g2.dispose();
+        }
+    }
+
+    /** Circular avatar displaying the doctor's initials. */
+    private static class Avatar extends JPanel {
+
+        private final String text;
+
+        Avatar(String doctorName) {
+            this.text = initials(doctorName);
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_ON
+            );
+
+            int size = Math.min(getWidth(), getHeight()) - 4;
+            int x = (getWidth() - size) / 2;
+            int y = (getHeight() - size) / 2;
+            Ellipse2D circle = new Ellipse2D.Double(x, y, size, size);
+
+            g2.setColor(Color.WHITE);
+            g2.fill(circle);
+            g2.setColor(new Color(226, 243, 236));
+            g2.fill(new Ellipse2D.Double(x + 4, y + 4, size - 8, size - 8));
+
+            g2.setColor(new Color(39, 112, 54));
+            g2.setFont(new Font("Arial", Font.BOLD, 24));
+            java.awt.FontMetrics fm = g2.getFontMetrics();
+            int textX = (getWidth() - fm.stringWidth(text)) / 2;
+            int textY = (getHeight() - fm.getHeight()) / 2 + fm.getAscent();
+            g2.drawString(text, textX, textY);
+
+            g2.setColor(Color.WHITE);
+            g2.setStroke(new BasicStroke(3f));
+            g2.draw(circle);
+            g2.dispose();
+        }
     }
 
     private static String nz(String s) {
         return (s == null) ? "" : s;
     }
 
-    // Loads the saved appointments from MySQL, then fills the table with this doctor's appointments (most urgent first)
-    // whose patient name, Patient ID, urgency or concern contains the keyword; an empty keyword shows all of them.
-    // Returns how many rows were shown
+    // Loads appointments from MySQL and displays appointments for this doctor.
     private int showAppointments(String keyword) {
         AppointmentManager manager = AppointmentManager.getInstance();
         manager.loadFromDatabase();
 
-        patientsched.setRowCount(0); // Clear current table rows
+        patientsched.setRowCount(0);
 
         List<Appointments> appointments;
         if (doctor != null) {
             appointments = manager.getAppointmentsForDoctor(doctor.getName());
         } else {
+            // Retained for existing callers that open this screen without a doctor.
             appointments = manager.getPriorityQueueAppointments();
         }
 
         String key = keyword.trim().toLowerCase();
         int shown = 0;
+
         for (Appointments appt : appointments) {
             String patientId = String.valueOf(appt.getPatientId());
             boolean matches = key.isEmpty()
@@ -251,6 +428,7 @@ public class Doctorhomepage extends JFrame implements ActionListener {
                     || nz(appt.getUrgencyLevel()).toLowerCase().contains(key)
                     || nz(appt.getAppointmentDate()).toLowerCase().contains(key)
                     || nz(appt.getConcern()).toLowerCase().contains(key);
+
             if (matches) {
                 patientsched.addRow(new Object[]{
                     appt.getAppointmentId(),
@@ -264,90 +442,184 @@ public class Doctorhomepage extends JFrame implements ActionListener {
                 shown++;
             }
         }
-        // the heading shows whether the list is filtered, so a search is visible even with few rows
+
         if (key.isEmpty()) {
             patientlist.setText("Current appointments (" + shown + ")");
         } else {
-            patientlist.setText("Search results for \"" + keyword.trim() + "\" (" + shown + ")");
+            patientlist.setText("Search results for \"" + keyword.trim()
+                    + "\" (" + shown + ")");
         }
         return shown;
     }
 
-    // NEW: finishes the selected appointment. The notes are saved as the treatment and the visit is marked DONE
+    // Completes the selected appointment and saves the treatment notes.
     private void completeSelected() {
         int row = tab.getSelectedRow();
         if (row == -1) {
-            JOptionPane.showMessageDialog(this, "Select an appointment in the table first.");
+            JOptionPane.showMessageDialog(this,
+                    "Select an appointment in the table first.");
             return;
         }
-        int appointmentId = Integer.parseInt(String.valueOf(patientsched.getValueAt(row, 0)));
+
+        int appointmentId = Integer.parseInt(
+                String.valueOf(patientsched.getValueAt(row, 0))
+        );
         String patientName = String.valueOf(patientsched.getValueAt(row, 1));
 
         JTextArea notes = new JTextArea(5, 30);
         notes.setLineWrap(true);
         notes.setWrapStyleWord(true);
-        Object[] form = {"Treatment / diagnosis notes for " + patientName + ":", new JScrollPane(notes)};
-        int choice = JOptionPane.showConfirmDialog(this, form, "Complete Visit",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        Object[] form = {
+            "Treatment / diagnosis notes for " + patientName + ":",
+            new JScrollPane(notes)
+        };
+
+        int choice = JOptionPane.showConfirmDialog(
+                this, form, "Complete Visit",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE
+        );
         if (choice != JOptionPane.OK_OPTION) {
             return;
         }
+
         String text = notes.getText().trim();
         if (text.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Please enter the treatment notes.");
+            JOptionPane.showMessageDialog(this,
+                    "Please enter the treatment notes.");
             return;
         }
+
         if (AppointmentManager.getInstance().completeAppointment(appointmentId, text)) {
             showAppointments(SrcField.getText());
-            JOptionPane.showMessageDialog(this, "Visit completed and saved to the patient's history.");
+            JOptionPane.showMessageDialog(this,
+                    "Visit completed and saved to the patient's history.");
         } else {
-            JOptionPane.showMessageDialog(this, "Could not save the treatment to the database.");
+            JOptionPane.showMessageDialog(this,
+                    "Could not save the treatment to the database.");
         }
     }
 
-    // NEW: shows the visit and treatment report of the patient in the selected row
+    // Displays the patient's visit and treatment report for the selected appointment.
     private void showHistory() {
         int row = tab.getSelectedRow();
         if (row == -1) {
-            JOptionPane.showMessageDialog(this, "Select an appointment in the table first.");
+            JOptionPane.showMessageDialog(this,
+                    "Select an appointment in the table first.");
             return;
         }
+
         int patientId;
         try {
-            patientId = Integer.parseInt(String.valueOf(patientsched.getValueAt(row, 6)));
+            patientId = Integer.parseInt(
+                    String.valueOf(patientsched.getValueAt(row, 6))
+            );
         } catch (NumberFormatException ex) {
-            JOptionPane.showMessageDialog(this, "This appointment has no valid Patient ID.");
+            JOptionPane.showMessageDialog(this,
+                    "This appointment has no valid Patient ID.");
             return;
         }
-        JTextArea area = new JTextArea(new ReportManager().patientReport(patientId), 22, 55);
+
+        JTextArea area = new JTextArea(
+                new ReportManager().patientReport(patientId), 22, 55
+        );
         area.setEditable(false);
         area.setFont(new Font("Monospaced", Font.PLAIN, 13));
-        JOptionPane.showMessageDialog(this, new JScrollPane(area), "Patient History", JOptionPane.PLAIN_MESSAGE);
+        JOptionPane.showMessageDialog(
+                this, new JScrollPane(area),
+                "Patient History", JOptionPane.PLAIN_MESSAGE
+        );
     }
 
     @Override
     public void actionPerformed(ActionEvent e) {
         if (e.getSource() == btnBack) {
-            hospitalmanagementsystem.GUI.HospitalSysApp menu = new hospitalmanagementsystem.GUI.HospitalSysApp();
+            HospitalSysApp menu = new HospitalSysApp();
             this.setVisible(false);
             menu.setVisible(true);
-        }
-
-        if (e.getSource() == btnComplete) {
+        } else if (e.getSource() == btnComplete) {
             completeSelected();
-        }
-
-        if (e.getSource() == btnHistory) {
+        } else if (e.getSource() == btnHistory) {
             showHistory();
-        }
-
-        if (e.getSource() == btnSearch) {
-            // Filters this doctor's appointments by the text in the search box and tells the user when nothing matches
+        } else if (e.getSource() == btnSearch) {
             String keyword = SrcField.getText().trim();
             int shown = showAppointments(keyword);
             if (shown == 0 && !keyword.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "No matching appointments found.", "Search Result", JOptionPane.INFORMATION_MESSAGE);
+                JOptionPane.showMessageDialog(
+                        this,
+                        "No matching appointments found.",
+                        "Search Result",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
             }
         }
     }
+
+    // Applies the hospital's green theme directly to this screen's buttons.
+    private void applyGreenButtonTheme() {
+        styleGreenButtons(getContentPane());
+    }
+
+    // Styles buttons inside nested panels and scroll panes as well.
+    private void styleGreenButtons(java.awt.Container container) {
+        for (java.awt.Component component : container.getComponents()) {
+            if (component instanceof javax.swing.JButton) {
+                styleGreenButton((javax.swing.JButton) component);
+            }
+            if (component instanceof java.awt.Container) {
+                styleGreenButtons((java.awt.Container) component);
+            }
+        }
+    }
+
+    private void styleGreenButton(final javax.swing.JButton button) {
+        final java.awt.Color buttonGreen = new java.awt.Color(35, 111, 53);
+        final java.awt.Color hoverGreen = new java.awt.Color(61, 144, 70);
+        final java.awt.Color pressedGreen = new java.awt.Color(35, 91, 52);
+
+        button.setFont(new java.awt.Font("Arial", java.awt.Font.BOLD, 13));
+        button.setForeground(java.awt.Color.WHITE);
+        button.setBackground(buttonGreen);
+        button.setFocusPainted(false);
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(true);
+        button.setOpaque(true);
+        button.setBorder(javax.swing.BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+
+        // Prevent duplicate mouse listeners if the style is applied more than once.
+        if (Boolean.TRUE.equals(button.getClientProperty("greenButtonThemeApplied"))) {
+            return;
+        }
+        button.putClientProperty("greenButtonThemeApplied", Boolean.TRUE);
+
+        button.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(hoverGreen);
+                }
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                button.setBackground(buttonGreen);
+            }
+
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(pressedGreen);
+                }
+            }
+
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(button.contains(e.getPoint())
+                            ? hoverGreen : buttonGreen);
+                }
+            }
+        });
+    }
+
 }
