@@ -15,7 +15,7 @@ import java.util.List;
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
 
-// Add, update, delete and search doctors. Open it with: new DoctorAdminTab();
+// Add, update, delete and search doctors. This screen requires an authenticated ADMIN account.
 public class DoctorAdminTab extends JFrame implements ActionListener {
     private static final Font FONT = new Font("Arial", Font.BOLD, 14);
 
@@ -57,7 +57,21 @@ public class DoctorAdminTab extends JFrame implements ActionListener {
     private final DoctorManager mgr = DoctorManager.getInstance();
     private final List<Doctor> shown = new ArrayList<>();   // same order as the table rows
 
-    public DoctorAdminTab() {
+    public DoctorAdminTab(Doctor authenticatedAccount) {
+        // Defense in depth: the login screen checks the role before opening this page,
+        // and this constructor independently rejects non-admin accounts.
+        if (authenticatedAccount == null
+                || !"ADMIN".equalsIgnoreCase(authenticatedAccount.getRole())) {
+            JOptionPane.showMessageDialog(
+                    null,
+                    "Access denied. Only an administrator can manage doctor accounts.",
+                    "Administrator Access Required",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            dispose();
+            return;
+        }
+
         setTitle("HOSPITAL MANAGEMENT APP - Doctors");
         setSize(870, 520);
         panel.setBackground(new Color(153, 197, 144));
@@ -99,6 +113,7 @@ public class DoctorAdminTab extends JFrame implements ActionListener {
         }
 
         showDoctors(mgr.getAllDoctors());
+        applyGreenButtonTheme();
         setVisible(true);
     }
 
@@ -197,10 +212,79 @@ public class DoctorAdminTab extends JFrame implements ActionListener {
         }
     }
 
-    // Lets you open this screen on its own with Run File (Shift+F6); optional.
-    // It starts at the log-in screen, like the main menu does.
+    // Lets you test this screen with Run File (Shift+F6); it starts at the
+    // administrator login screen, so a doctor account cannot open this page.
     public static void main(String[] args) {
         hospitalmanagementsystem.database.DataBaseConnection.initialize();
         SwingUtilities.invokeLater(() -> new Doctortab(true));
     }
+
+    // Applies the hospital's green theme directly to this screen's buttons.
+    private void applyGreenButtonTheme() {
+        styleGreenButtons(getContentPane());
+    }
+
+    // Styles buttons inside nested panels and scroll panes as well.
+    private void styleGreenButtons(java.awt.Container container) {
+        for (java.awt.Component component : container.getComponents()) {
+            if (component instanceof javax.swing.JButton) {
+                styleGreenButton((javax.swing.JButton) component);
+            }
+            if (component instanceof java.awt.Container) {
+                styleGreenButtons((java.awt.Container) component);
+            }
+        }
+    }
+
+    private void styleGreenButton(final javax.swing.JButton button) {
+        final java.awt.Color buttonGreen = new java.awt.Color(35, 111, 53);
+        final java.awt.Color hoverGreen = new java.awt.Color(61, 144, 70);
+        final java.awt.Color pressedGreen = new java.awt.Color(35, 91, 52);
+
+        button.setFont(new java.awt.Font("Arial", java.awt.Font.BOLD, 13));
+        button.setForeground(java.awt.Color.WHITE);
+        button.setBackground(buttonGreen);
+        button.setFocusPainted(false);
+        button.setBorderPainted(false);
+        button.setContentAreaFilled(true);
+        button.setOpaque(true);
+        button.setBorder(javax.swing.BorderFactory.createEmptyBorder(7, 12, 7, 12));
+        button.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+
+        // Prevent duplicate mouse listeners if the style is applied more than once.
+        if (Boolean.TRUE.equals(button.getClientProperty("greenButtonThemeApplied"))) {
+            return;
+        }
+        button.putClientProperty("greenButtonThemeApplied", Boolean.TRUE);
+
+        button.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseEntered(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(hoverGreen);
+                }
+            }
+
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                button.setBackground(buttonGreen);
+            }
+
+            @Override
+            public void mousePressed(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(pressedGreen);
+                }
+            }
+
+            @Override
+            public void mouseReleased(java.awt.event.MouseEvent e) {
+                if (button.isEnabled()) {
+                    button.setBackground(button.contains(e.getPoint())
+                            ? hoverGreen : buttonGreen);
+                }
+            }
+        });
+    }
+
 }
