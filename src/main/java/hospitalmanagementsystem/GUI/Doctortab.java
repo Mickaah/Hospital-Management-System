@@ -178,9 +178,23 @@ add(txtTop);
                 return;
             }
             
-            // Front desk: staff register the patient and book the appointment
+            // Front Desk access is limited to ADMIN and STAFF accounts.
+            // A DOCTOR account must use the Doctor Dashboard instead.
             if (mode == MODE_BOOKING) {
-                new hospitalmanagementsystem.GUI.Patienttab();       // shows itself
+                String role = loggedIn.getRole();
+                boolean canUseFrontDesk = "ADMIN".equalsIgnoreCase(role)
+                        || "STAFF".equalsIgnoreCase(role);
+
+                if (!canUseFrontDesk) {
+                    JOptionPane.showMessageDialog(this,
+                            "Access denied. Only Admin or Staff accounts can register patients and book appointments.",
+                            "Front Desk Access Required",
+                            JOptionPane.ERROR_MESSAGE);
+                    txtPass.setText("");
+                    return;
+                }
+
+                new hospitalmanagementsystem.GUI.Patienttab(loggedIn);
                 this.setVisible(false);
                 return;
             }
@@ -191,8 +205,7 @@ add(txtTop);
             this.setVisible(false);
            app.setVisible(true);
         }
-        // Generated from nbfs://nbhost/SystemFileSystem/Templates/Classes/Code/GeneratedMethodBody
-        // (the throw statement that was here ran after every click, so it was removed)
+        
     }
     
 

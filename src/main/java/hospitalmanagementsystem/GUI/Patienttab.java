@@ -68,18 +68,25 @@ public class Patienttab extends JFrame implements ActionListener {
     private final JTable tab = new JTable(patres);
     private final JPanel panel = new JPanel(null);
     private final SystemDataStructures sds;
-
     private final List<Appointments> shown = new ArrayList<>();
 
-    public Patienttab() {
-        this(SystemDataStructures.getInstance());
-    }
+    /**
+     * Opens the Front Desk only for an authenticated ADMIN or STAFF account.
+     * Doctor accounts are not allowed to register patients or book appointments.
+     */
+    public Patienttab(Doctor authenticatedUser) {
+        this.sds = SystemDataStructures.getInstance();
 
-    public Patienttab(SystemDataStructures shared) {
-
-        sds = (shared != null)
-                ? shared
-                : SystemDataStructures.getInstance();
+        if (!canAccessFrontDesk(authenticatedUser)) {
+            JOptionPane.showMessageDialog(
+                    null,
+                    "Access denied. Only Admin or Staff accounts can register patients and book appointments.",
+                    "Front Desk Access Required",
+                    JOptionPane.ERROR_MESSAGE
+            );
+            dispose();
+            return;
+        }
 
         setTitle("HOSPITAL MANAGEMENT APP");
         setSize(870, 520);
@@ -232,6 +239,16 @@ public class Patienttab extends JFrame implements ActionListener {
         loadAppointmentsIntoTable();
         applyGreenButtonTheme();
         setVisible(true);
+    }
+
+    private static boolean canAccessFrontDesk(Doctor account) {
+        if (account == null) {
+            return false;
+        }
+
+        String role = account.getRole();
+        return "ADMIN".equalsIgnoreCase(role)
+                || "STAFF".equalsIgnoreCase(role);
     }
 
     // ---------- layout helpers ----------
